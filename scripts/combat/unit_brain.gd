@@ -43,24 +43,23 @@ static func decide(grid: BoardGrid, unit: UnitInstance) -> CombatAction:
 		action.attack_target = enemy
 		return action
 
-	if not unit.cannot_move:
-		var enemy_cell := grid.find_cell_of(enemy)
-		var move_path := GridMovement.plan_move_path(
-			grid,
-			unit_cell,
-			enemy_cell,
-			unit.get_movement_pattern(),
-			unit.get_steps_per_turn(),
-		)
-		if not move_path.is_empty():
-			action.type = ActionType.MOVE
-			action.move_path = move_path
-			action.move_to = move_path[move_path.size() - 1]
-			return action
+	var enemy_cell := grid.find_cell_of(enemy)
+	var move_path := GridMovement.plan_move_path(
+		grid,
+		unit_cell,
+		enemy_cell,
+		unit.get_movement_pattern(),
+		unit.get_steps_per_turn(),
+	)
+	if not move_path.is_empty():
+		action.type = ActionType.MOVE
+		action.move_path = move_path
+		action.move_to = move_path[move_path.size() - 1]
+		return action
 
-		var bump := _try_bump_action(grid, unit, unit_cell, enemy, enemy_cell)
-		if bump != null:
-			return bump
+	var bump := _try_bump_action(grid, unit, unit_cell, enemy, enemy_cell)
+	if bump != null:
+		return bump
 
 	return action
 

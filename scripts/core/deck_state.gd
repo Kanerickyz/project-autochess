@@ -107,7 +107,7 @@ func get_seated_count() -> int:
 	return n
 
 
-## 已入座占用人口（建筑占 2，其余占 1）；≤ 上场席位上限 max_size。
+## 已入座占用人口（每名单位占 1）；≤ 上场席位上限 max_size。
 func get_seated_population() -> int:
 	var n := 0
 	for entry in _entries:
@@ -584,7 +584,7 @@ func try_place_on_bench(entry_id: int, target_bench_slot: int = -1) -> bool:
 		return true
 	if occupant.entry_id == entry_id:
 		return true
-	## 点在建筑足迹延伸格上：不与锚上另一人自动互换。
+	## 点在足迹延伸格上：不与锚上另一人自动互换。
 	if occupant.bench_slot_index != target_bench_slot:
 		return false
 	var other_slot := from_slot

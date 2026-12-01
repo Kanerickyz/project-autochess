@@ -26,7 +26,7 @@ const ON_EFFECT_RESOLVED := &"OnEffectResolved"
 const ON_EFFECT_FIZZLED := &"OnEffectFizzled"
 const ON_MOVE := &"OnMove"
 const ON_ROUND_START := &"OnRoundStart"
-## 出手节拍到点（建筑阵地等；无目标、常伴随禁移与不普攻）。
+## 出手节拍到点（墙钟 passive_cadence_seconds；payload 的 source 与 target 均为持有者）。
 const ON_ATTACK_CADENCE := &"OnAttackCadence"
 ## 自己一动结束且仍存活（回合制交权前）；payload.source = 行动者。
 const ON_ACTOR_TURN_END := &"OnActorTurnEnd"

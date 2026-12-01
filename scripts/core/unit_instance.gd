@@ -12,7 +12,6 @@ var team: Team
 var unit_data: UnitData
 var deck_entry_id: int = -1
 var level: int = 1
-var cannot_move: bool = false
 var attached_abilities: Array[AbilityData] = []
 var stats: UnitStats
 var current_hp: int
@@ -82,9 +81,6 @@ static func sync_from_deck_entry(unit: UnitInstance, entry: DeckEntry) -> void:
 	if new_max > old_max:
 		unit.current_hp += new_max - old_max
 	unit.current_hp = clampi(unit.current_hp, 0, new_max)
-	var rule_no_move: bool = bool(entry.rule_flags.get("cannot_move", false))
-	var data_immobile := entry.unit.immobile
-	unit.cannot_move = rule_no_move or data_immobile
 	unit.combat_attack_interval_factor = 1.0
 	unit._deck_entry_ref = weakref(entry)
 	unit.attached_abilities = entry.attached_abilities.duplicate()
@@ -136,8 +132,6 @@ static func from_unit_data(data: UnitData, cell: Vector2i, team: Team) -> UnitIn
 	unit.stats = data.stats.duplicate_stats() if data.stats else UnitStats.new()
 	_clamp_ranged_attack_distance(unit.stats)
 	unit.current_hp = unit.stats.max_hp
-	if data.immobile:
-		unit.cannot_move = true
 	return unit
 
 

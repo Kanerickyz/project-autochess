@@ -154,9 +154,17 @@ static func _test_bench_row_below_board() -> bool:
 	return seam.find_slot_at_cell(Vector2i(2, mid)) == 2
 
 
+static func _span2_unit() -> UnitData:
+	var unit := UnitData.new()
+	unit.id = "span2"
+	unit.footprint_w = 2
+	unit.footprint_h = 1
+	return unit
+
+
 static func _test_footprint_display_center_span2() -> bool:
-	var unit := load("res://resources/units/realtime/ghost_graveyard.tres") as UnitData
-	if unit == null or unit.footprint_w < 2:
+	var unit := _span2_unit()
+	if unit.footprint_w < 2:
 		return false
 	var board := PrepareSlotBoard.new()
 	board.configure_grid(4, 5, Vector2i(5, 8), false)
@@ -177,8 +185,8 @@ static func _test_bench_span2_pointer_hit() -> bool:
 	var tree := Engine.get_main_loop()
 	if not (tree is SceneTree):
 		return true
-	var unit := load("res://resources/units/realtime/ghost_graveyard.tres") as UnitData
-	if unit == null or unit.footprint_w < 2:
+	var unit := _span2_unit()
+	if unit.footprint_w < 2:
 		return true
 	var bench := PrepareSlotBoard.new()
 	bench.configure_bench_row(Vector2i(5, 8), 5)

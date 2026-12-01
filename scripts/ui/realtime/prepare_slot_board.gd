@@ -319,7 +319,7 @@ func is_bench_anchor_clear(anchor: int, unit: UnitData) -> bool:
 	return true
 
 
-## 拖放命中格 → 以该单位为锚的备战座下标（建筑 2 格取含命中格的最左可行锚）。
+## 拖放命中格 → 以该单位为锚的备战座下标（多格足迹取含命中格的最左可行锚）。
 func resolve_bench_drop_anchor(hit_slot: int, unit: UnitData) -> int:
 	if hit_slot < 0 or hit_slot >= slot_count:
 		return -1
@@ -419,7 +419,7 @@ func can_assign_more(deploy_cap: int) -> bool:
 	return get_occupied_population() + 1 <= maxi(0, deploy_cap)
 
 
-## 是否还能让 entry 入座（人口加权；建筑占 2）。
+## 是否还能让 entry 入座（每名单位占 1 人口）。
 func can_assign_entry(entry: DeckEntry, deploy_cap: int) -> bool:
 	if entry == null or slot_count <= 0:
 		return false

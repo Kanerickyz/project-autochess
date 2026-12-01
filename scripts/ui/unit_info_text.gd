@@ -347,8 +347,6 @@ static func _buff_effect_description(buff: BuffCardData, with_stat_icons: bool =
 			if with_stat_icons:
 				return "永久 +%s%d 生命上限" % [STAT_ICON_HP, buff.value]
 			return "永久 +%d 生命上限" % buff.value
-		BuffCardData.EffectType.CANNOT_MOVE:
-			return "无法行走，仍可攻击"
 	return ""
 
 

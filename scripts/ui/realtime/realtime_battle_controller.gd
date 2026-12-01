@@ -3402,9 +3402,9 @@ func _try_recruit(candidate_index: int, replace_entry_id: int, seat_index: int =
 		"roster_full", "need_replace":
 			_recruit_hint.text = "拥有已满：请出售腾位，或点选上区角色替换"
 		"seat_cap_full":
-			_recruit_hint.text = "上场人口已满（建筑占 2）"
+			_recruit_hint.text = "上场人口已满"
 		"seat_occupied":
-			_recruit_hint.text = "该格不够放此单位（建筑需连续 2 格）"
+			_recruit_hint.text = "该格不够放此单位"
 		_:
 			_recruit_hint.text = "无法招募（%s）" % reason
 

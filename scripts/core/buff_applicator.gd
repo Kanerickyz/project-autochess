@@ -13,5 +13,3 @@ static func apply_on_attach(entry: DeckEntry, buff: BuffCardData, deck: DeckStat
 				deck.add_bonus_max_hp(entry, buff.value)
 			else:
 				entry.bonus_max_hp += buff.value
-		BuffCardData.EffectType.CANNOT_MOVE:
-			entry.rule_flags["cannot_move"] = true

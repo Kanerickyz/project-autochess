@@ -265,9 +265,6 @@ static func build_deck_entries(payload: BattleLayoutPayload) -> Array[DeckEntry]
 			var buff := resolve_buff(String(bid))
 			if buff != null:
 				entry.attached_buffs.append(buff)
-				## 规则类增益写入 flag；攻血已在 bonus_* 固化，不再 BuffApplicator 叠加。
-				if buff.effect_type == BuffCardData.EffectType.CANNOT_MOVE:
-					entry.rule_flags["cannot_move"] = true
 		var ability_path := String(row.get("ability_path", ""))
 		if not ability_path.is_empty() and ResourceLoader.exists(ability_path):
 			var ab := load(ability_path) as AbilityData

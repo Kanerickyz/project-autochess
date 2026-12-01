@@ -1699,7 +1699,7 @@ func _pick_spawn_cell(origin: Vector2i, prefer_origin: bool, prefer_player_half:
 	return candidates[0]
 
 
-## 节拍阵地召兵（幽灵墓地等）：优先建筑**朝敌一侧邻格**，而非半场最前线。
+## 持有者仍存活时的自身召唤：优先朝敌一侧邻格，而非半场最前线。
 func _pick_spawn_cell_toward_enemy(
 	origin: Vector2i,
 	team: UnitInstance.Team,

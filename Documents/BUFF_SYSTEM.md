@@ -78,7 +78,6 @@ BuffCardData (Resource)
 | 类型 | 说明 | 示例 |
 |------|------|------|
 | `PERMANENT_STAT` | 写入 `DeckEntry.bonus_attack` / `bonus_max_hp` | 力量祝福 +1 攻 |
-| `RULE_FLAG` | 条目规则标记，战斗逻辑读取 | 沉重脚步：禁止移动 |
 
 ### 3.3 DeckEntry（修订）
 
@@ -87,14 +86,13 @@ DeckEntry
 ├── unit: UnitData
 ├── level, experience, bonus_attack, bonus_max_hp
 ├── attached_buffs: Array[BuffCardData]   # 取代 attached_skills
-└── rule_flags: Dictionary             # 可选，如 cannot_move: true
+└── rule_flags: Dictionary
 ```
 
 ### 3.4 与 AbilityData 的关系（框架边界）
 
 - **不**将增益卡并入 `UnitInstance.get_all_effect_specs()` 的默认列表
 - **永久属性类**增益在 `from_deck_entry` 时合并进 `stats` / `bonus_*`
-- **无法行走** 在 `UnitBrain.decide` 或实例 flag 上短路 MOVE，仍可 ATTACK
 - **双轨约定（As-Is）**：商店/事件的非战斗永久改写走 `BuffApplicator` / `EventEffectResolver`（自有 `EffectType`）。凡会进入战斗触发的效果必须挂 `EffectSpec`，禁止再长出第三套隐式 DSL。
 
 ### 3.5 属性叠加顺序（建议）
@@ -114,19 +112,12 @@ DeckEntry
 |----|--------|------|----------|--------|
 | `buff_perm_atk` | 苹果（攻击） | `PERMANENT_STAT` | **永久 +1** 攻击 | Run → 战斗 |
 | `buff_perm_hp` | 苹果（生命） | `PERMANENT_STAT` | **永久 +1** 生命上限 | Run → 战斗 |
-| `buff_no_move` | 沉重脚步 | `RULE_FLAG` | **无法行走**（不执行 MOVE，仍可攻击） | 战斗 |
 | `buff_meat_bone` | 肉骨 | `PERMANENT_STAT` | **永久 +3** 攻击（SAP 攻击加伤弱化） | Run → 战斗 |
 | `buff_garlic` | 大蒜 | `PERMANENT_STAT` | **永久 +2** 生命上限（SAP 减伤弱化） | Run → 战斗 |
 | `buff_pear_atk` | 梨（攻击） | `PERMANENT_STAT` | **永久 +2** 攻击 | Run → 战斗 |
 | `buff_pear_hp` | 梨（生命） | `PERMANENT_STAT` | **永久 +2** 生命上限 | Run → 战斗 |
 
-### 4.1 沉重脚步（buff_no_move）
-
-- 附加后：`DeckEntry.rule_flags["cannot_move"] = true`（或等价枚举）
-- `UnitBrain`：若持有者带该 flag，跳过 `ActionType.MOVE`，仅尝试攻击
-- 与「攻击范围外」.idle 行为一致时可停留原地
-
-### 4.2 苹果 / 梨 / 肉骨 / 大蒜（永久属性）
+### 4.1 苹果 / 梨 / 肉骨 / 大蒜（永久属性）
 
 - 购买并附加瞬间写入 `DeckEntry.bonus_attack` / `bonus_max_hp`（数值见上表 `value`）
 - UI 手牌/牌库卡面显示合并后的攻血；可与牌库升级 `bonus_*` 叠加

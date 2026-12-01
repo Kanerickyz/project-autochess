@@ -4852,7 +4852,7 @@ func _footprint_cell_spans(
 	return Vector2(legacy, legacy)
 
 
-## 锚格 + 单位足迹 → 绘制/命中用的逻辑 tile 中心（2×1 建筑横跨两列）。
+## 锚格 + 单位足迹 → 绘制/命中用的逻辑 tile 中心（footprint_w 横跨多列）。
 func footprint_center_tile(anchor_cell: Vector2i, unit: UnitData) -> Vector2:
 	var fw := 1.0
 	var fh := 1.0
@@ -4862,7 +4862,7 @@ func footprint_center_tile(anchor_cell: Vector2i, unit: UnitData) -> Vector2:
 	return Vector2(float(anchor_cell.x) + fw * 0.5, float(anchor_cell.y) + fh * 0.5)
 
 
-## 角色库分页：多格列建筑占 footprint_w 列，行内不足时换行。
+## 角色库分页：足迹宽占 footprint_w 列，行内不足时换行。
 ## max_rows≤0 不限制行数；否则 y≥max_rows 的条目丢弃。
 static func layout_catalog_cells_for_units(
 	units: Array,
@@ -4916,7 +4916,7 @@ func _draw_body(
 	var rx := maxf(3.0, _resolve_visual_half(visual_half_width, body_radius, 1.3) * px)
 	var ry := maxf(3.0, _resolve_visual_half(visual_half_height, body_radius, 1.6) * px)
 	var fp_cells := _footprint_cell_spans(footprint_span, footprint_w_cells, footprint_h_cells)
-	## 足迹按列/行分别拉剪影（建筑 1×2 只加宽不加高）。
+	## 足迹按列/行分别拉剪影。
 	if fp_cells.x >= 1.5:
 		rx *= minf(1.9, 1.0 + (fp_cells.x - 1.0) * 0.4)
 	if fp_cells.y >= 1.5:

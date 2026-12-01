@@ -50,7 +50,6 @@
 | `death_damage_all_2` | 葬焰燎原 | 退场 · 偶尔多次 | 否 | 自己死亡时，对**全场存活角色**各造成 **2** 伤害（三合一后 **6**；`merge_value_mult=3`） | **中庸～偏强** | 葬焰 | 退场·全场伤；`ALL_UNITS` |
 | `kill_damage_all_except_self_2` | 爆震余波 | 出手 · 条件稀有 | 否 | 自己**普攻击杀**时，对**除自己外所有存活角色**各造成 **2** 伤害（三合一后 **6**；`merge_value_mult=3`；**含友方**） | **中庸～偏强** | 爆爆 | `OnKill` + `KILL_FROM_ATTACK` + `ALL_UNITS` + `exclude_owner` |
 | `cadence_damage_random_enemy_2` | 时空投矛 | 节奏 · 持续 | 否 | 每 **3 秒**（`passive_cadence_seconds`）对**随机一名敌人**造成 **2** 伤害（三合一后 **6**；`merge_value_mult=3`；`OnAttackCadence`） | **偏弱～中庸** | 标枪 | 节奏·点伤 |
-| `cadence_damage_random_enemy_5` | 投石轰击（遗留） | 节奏 · 持续 | 否 | 历史稿：节拍技能版投石；**As-Is 投石机已改普攻轰炸**（见 UNITS_ROSTER §6） | — | **未挂载** | — |
 | `hurt_heal_self_2` | 伤势回春 | 挨打 · 高频 | 否 | 自己受伤时，自身恢复 **1** 当前生命（三合一后 **4**；`merge_value_mult=4`；软顶） | **偏弱** | （池内；标枪已改挂时空投矛） | 回血·自愈 |
 | `deal_heal_lowest_ally_small` | 血贯补给 | 出手 · 高频 | 否* | 自己造成伤害时，当前生命最低的其他友方恢复**小幅**当前生命（软顶） | **偏弱～中庸** | （未挂载） | 回血·输出转疗；原标枪槽，资源仍保留 |
 | `death_buff_nearby_allies_mid` | 以身作则（退场版） | 退场 · 偶尔多次 | 否* | 自己死亡时，**周围一格**友方本场临时攻击 **+4**（`merge_value_mult=3`） | **中庸～偏强** | （未挂载） | 资源保留；旗手已改用上场版；附近=1 格 |
@@ -80,7 +79,6 @@
 | `kill_grant_actor_turn_refresh` | 血怒再袭 | 出手 · 条件稀有 | 否 | 自己击杀时，**重置本动步数并允许再普攻**（不触发自己回合开始技能；**每场无限次**） | **偏强** | （池内保留；狂战士已改挂） | 收割·连动；`OnActorTurnRefresh` |
 | `enemy_death_self_attack_interval_3pct` | 敌亡急攻 | 死亡 · 多次 | 否 | **敌方角色死亡**时，自身攻击间隔缩短 **3%**（本场叠乘；不走升星倍率） | **中庸** | 狂战士 | `SCALE_ATTACK_INTERVAL` |
 | `turn_start_devour_lr_allies` | 左右吞噬 | 回合 · 偶尔多次 | 否 | **自己回合开始**时，消灭**正交左右邻格**友方，自身本场获得其**全部**有效攻击与生命上限（同步抬当前生命；经死亡管线，可触发友亡）。三合一后同规则且**排除首领**；吞取值**不**套全局 ×6（`merge_value_mult=1`） | **偏强** | 吞噬 | 献祭·吞纳；`ORTHOGONAL_LEFT_RIGHT_ALLIES` + `ABSORB_STATS_AND_KILL` |
-| `cadence_spawn_skeleton_1_10` | 墓土起骨 | 节拍 · 偶尔多次 | 否 | **出手节拍时**（与 `attack_interval` 对齐；**不普攻**）生成 **1** 只 **1/10** 近战骷髅（`token_skeleton_swarm`）；落点朝敌一侧邻格；无空格本拍失败；单场 **12** 次上限 | **中庸** | 幽灵墓地 | 召唤·阵地；`OnAttackCadence` |
 | `combat_start_grant_gold_2` | 发饷入袋 | 开场 · 一场一次 | 否 | **开战时**，玩家获得 **2** 金（三合一后 **6**；`merge_value_mult=3`） | **中庸** | 饷吏 | 经济·稳饷；仅玩家友方结算；敌方镜像空转 |
 | `hurt_grant_gold_1` | 血饷入袋 | 挨打 · 高频 | 否 | 自己受伤时，玩家获得 **1** 金（三合一后 **3**；`merge_value_mult=3`） | **中庸** | 血饷 | 经济·血饷；仅玩家友方结算 |
 | `combat_start_buff_from_gold_half` | 钱袋加身 | 开场 · 一场一次 | 否 | **开战时**读取玩家当前金币 G，自身本场临时攻击与生命上限（及当前）各 **+⌊G/2⌋**；**不扣金**；读金加值**不**乘升星倍率（`merge_value_mult=1`） | **偏强** | 帑卫 | 经济·读金；开战快照锁定；仅玩家友方 |
