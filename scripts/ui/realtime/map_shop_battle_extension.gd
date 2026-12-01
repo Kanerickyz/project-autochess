@@ -1,6 +1,6 @@
 class_name MapShopBattleExtension
 extends RefCounted
-## 地图商店：Arena 上队伍 / 下装备货架 5 槽 + 底栏（刷新装备 / 离开）。
+## 地图商店：Arena 上队伍 + 底栏（刷新 / 离开）。
 
 
 var _battle: RealtimeBattleController
@@ -112,60 +112,8 @@ func _rebuild_team_slots(deck: DeckState, board_size: Vector2i) -> void:
 		_team_slots.try_assign_with_seq(seat_i, entry, entry.seat_assign_seq)
 
 
-func _build_offer_previews(board_size: Vector2i) -> Array:
-	var out: Array = []
-	if _service == null or not _service.is_open():
-		return out
-	## 本切片货架仅装备 5 槽（不含消耗品行）。
-	var equipment := _service.get_equipment_offers()
-	var equip_cells := _build_shelf_row_cells(equipment.size(), board_size, 2)
-	for i in equipment.size():
-		var item: EquipmentData = equipment[i] as EquipmentData
-		var cell := equip_cells[i] if i < equip_cells.size() else Vector2i(-1, -1)
-		var cost := item.cost if item != null else 0
-		var summary := ""
-		if item != null:
-			if item.is_occupation_emblem():
-				summary = "附加职业：%s" % item.get_granted_occupation()
-			else:
-				summary = "抵挡 %d" % item.get_armor_block()
-		out.append({
-			"index": i,
-			"kind": &"equipment",
-			"item": item,
-			"cell": cell,
-			"cost": cost,
-			"affordable": _service.can_afford(cost) if item != null else false,
-			"label": item.get_display_name() if item != null else "",
-			"summary": summary,
-			"icon": item.get_icon() if item != null else null,
-		})
-	return out
-
-
-func _build_shelf_row_cells(count: int, board_size: Vector2i, row_offset: int) -> Array[Vector2i]:
-	var n := maxi(0, count)
-	var cells: Array[Vector2i] = []
-	if n <= 0:
-		return cells
-	var mid := BoardHalf.midline_row(board_size.y)
-	## 与招募同一紧凑条件：放不下 mid/row1/gap/row2 时去掉空行（offset 3→2），可落虚拟行。
-	var compact := board_size.y < mid + 1 + 2 + 1
-	var offset := row_offset
-	if compact and row_offset >= 3:
-		offset = 2
-	var y := mid + offset
-	var gap := 1
-	var block_w := n + (n - 1) * gap
-	if block_w > board_size.x:
-		gap = 0
-		block_w = n
-	var start_x := (board_size.x - block_w) / 2
-	start_x = clampi(start_x, 0, maxi(0, board_size.x - 1))
-	for i in n:
-		var x := clampi(start_x + i * (1 + gap), 0, maxi(0, board_size.x - 1))
-		cells.append(Vector2i(x, y))
-	return cells
+func _build_offer_previews(_board_size: Vector2i) -> Array:
+	return []
 
 
 func _ensure_hud() -> void:
@@ -184,7 +132,7 @@ func _ensure_hud() -> void:
 	_hint_label = Label.new()
 	_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.text = "拖下半场货架到上半场角色购买；拖队伍换座"
+	_hint_label.text = "拖队伍换座"
 	_hud.add_child(_hint_label)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -239,7 +187,7 @@ func _on_refresh() -> void:
 				set_hint("无法刷新")
 		_refresh()
 		return
-	set_hint("已刷新装备货架")
+	set_hint("已刷新")
 	_refresh()
 
 

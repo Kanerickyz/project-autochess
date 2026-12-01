@@ -15,7 +15,6 @@ static func run_all() -> bool:
 	_test_brain_cadence_tick()
 	_test_cadence_spawn_toward_enemy()
 	_test_realtime_sim_cadence_spawn()
-	_test_building_order_has_seven_occupations()
 	_test_building_roster_population()
 	_test_deck_entry_sync_immobile()
 	if _failures == 0:
@@ -35,16 +34,7 @@ static func _test_building_roster_population() -> void:
 	var data: UnitData = _BuildingData
 	_assert(data.get_roster_population() == 2, "building roster population is 2")
 	var skel := UnitData.new()
-	skel.occupation = SynergyOccupations.WARRIOR
-	_assert(skel.get_roster_population() == 1, "non-building population is 1")
-
-
-static func _test_building_order_has_seven_occupations() -> void:
-	_assert(SynergyOccupations.ORDER.size() == 7, "occupation ORDER should be 7")
-	_assert(
-		SynergyOccupations.ORDER.has(SynergyOccupations.BUILDING),
-		"BUILDING in ORDER",
-	)
+	_assert(skel.get_roster_population() == 1, "non-immobile population is 1")
 
 
 static func _test_deck_entry_sync_immobile() -> void:

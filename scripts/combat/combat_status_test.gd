@@ -44,7 +44,7 @@ static func _test_weak_before_armor() -> bool:
 	target.stats = UnitStats.new()
 	target.stats.max_hp = 10
 	target.current_hp = 10
-	target.armor_block = 5
+	target.grant_combat_temp_armor(5)
 	target.combat_statuses.add_stacks(CombatStatusStack.ID_WEAK, 2)
 	grid.place(target, Vector2i(0, 0))
 	pipeline.apply_damage(null, target, 3, false)

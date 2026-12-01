@@ -24,7 +24,6 @@ deploy_time = 1.2
 script = ExtResource("1_unit")
 id = "enemy_siege_catapult"
 display_name = "敌·投石机"
-occupation = "建筑"
 cost = 3
 tier = 2
 team_default = 1

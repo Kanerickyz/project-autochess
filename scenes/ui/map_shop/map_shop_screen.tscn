@@ -68,7 +68,7 @@ text = "离开"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.82, 0.7, 1)
-text = "拖消耗品/装备到下方角色；拖角色换座；刷新仅重抽消耗品。"
+text = "拖消耗品到下方角色；拖角色换座。"
 
 [node name="ConsumableHeader" type="HBoxContainer" parent="Margin/Root"]
 layout_mode = 2
@@ -84,15 +84,6 @@ layout_mode = 2
 text = "刷新消耗品（2 金）"
 
 [node name="ConsumableRow" type="HBoxContainer" parent="Margin/Root"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="EquipmentTitle" type="Label" parent="Margin/Root"]
-layout_mode = 2
-text = "装备货架"
-
-[node name="EquipmentRow" type="HBoxContainer" parent="Margin/Root"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8

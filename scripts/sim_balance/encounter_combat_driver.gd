@@ -61,7 +61,6 @@ static func run_encounter(params: Dictionary) -> Dictionary:
 	for entry in deck.get_entries():
 		if entry == null or entry.seat_index < 0:
 			continue
-		entry.refill_equipment_armor()
 		var cell := ally_slots.get_cell(entry.seat_index)
 		if cell == Vector2i(-1, -1):
 			continue

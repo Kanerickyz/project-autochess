@@ -290,7 +290,7 @@ func follow_finger(finger_local: Vector2) -> void:
 	scale = Vector2.ONE * _base_scale
 
 
-## 结算拍：整张介绍卡 Tween（技能/增益主卡或装备/状态附属卡；不打断 _motion 弹出）。
+## 结算拍：整张介绍卡 Tween（技能/增益主卡或状态附属卡；不打断 _motion 弹出）。
 func play_settlement_reel_shake(speed_scale: float = 1.0, amplitude_mult: float = 1.0) -> void:
 	if not _open or not visible:
 		return

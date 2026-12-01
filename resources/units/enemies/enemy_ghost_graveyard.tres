@@ -25,7 +25,6 @@ deploy_time = 1.2
 script = ExtResource("1_unit")
 id = "enemy_ghost_graveyard"
 display_name = "敌·幽灵墓地"
-occupation = "建筑"
 cost = 3
 tier = 2
 team_default = 1
