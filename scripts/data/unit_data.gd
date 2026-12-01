@@ -16,17 +16,6 @@ extends Resource
 @export var ability: AbilityData
 @export var passives: Array[AbilityData] = []
 
-@export_group("Synergy")
-## 主职业标签（玩家可见）；空 = 无职业，不计入羁绊人数。
-## 词表见 SynergyOccupations（坦克/战士/远程/工匠/军乐队/秘术/建筑）。不用 @export_enum("")：Godot 禁止空枚举项。
-@export var occupation: String = ""
-
-@export_group("Body")
-## 战斗内不能移动（开战后不走位；节拍类建筑常用）。
-@export var immobile: bool = false
-## 禁移单位：每 attack_interval 以**普攻**对随机一名存活敌人出手（无视 attack_reach）。
-@export var bombard_random_enemy: bool = false
-
 @export_group("Boss")
 ## Boss 遭遇首领标记：斩首胜负、足迹策略机。
 @export var is_boss_leader: bool = false
@@ -73,13 +62,11 @@ func get_command_cost() -> int:
 	return maxi(1, command_cost)
 
 
-## 上场席位人口（占用 max_size / deploy_cap）；建筑职业为 2，其余为 1。
+## 上场席位人口（占用 max_size / deploy_cap）；每名单位为 1。
 func get_roster_population() -> int:
-	if occupation == SynergyOccupations.BUILDING:
-		return 2
 	return 1
 
 
-## 招募候选人货架横向占格（与 footprint_w 一致；2×1 建筑占 2 列）。
+## 招募候选人货架横向占格（与 footprint_w 一致）。
 func get_recruit_shelf_columns() -> int:
 	return maxi(1, footprint_w)

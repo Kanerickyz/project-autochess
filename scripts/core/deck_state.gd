@@ -18,7 +18,7 @@ var _next_entry_id: int = 0
 var _next_seat_seq: int = 0
 ## 运行时席位上限；-1 表示沿用 DeckConfig.max_size（旗帜写入此字段，避免污染共享 .tres）。
 var _seat_cap_override: int = -1
-## 三合一装备冲突等随机；可注入以便测试。
+## 三合一随机；可注入以便测试。
 var _rng: RandomNumberGenerator
 var _run_stat_ledger: RunStatLedger
 
@@ -87,14 +87,6 @@ func get_entries() -> Array[DeckEntry]:
 	return _entries.duplicate()
 
 
-## 离开战斗节点：全队装备护甲回满（装备保留；地图/招募 UI 与下场准备一致）。
-func refill_all_equipment_armor() -> void:
-	for entry in _entries:
-		if entry == null:
-			continue
-		entry.refill_equipment_armor()
-
-
 func get_entry(entry_id: int) -> DeckEntry:
 	for entry in _entries:
 		if entry.entry_id == entry_id:
@@ -115,7 +107,7 @@ func get_seated_count() -> int:
 	return n
 
 
-## 已入座占用人口（建筑占 2，其余占 1）；≤ 上场席位上限 max_size。
+## 已入座占用人口（每名单位占 1）；≤ 上场席位上限 max_size。
 func get_seated_population() -> int:
 	var n := 0
 	for entry in _entries:
@@ -592,7 +584,7 @@ func try_place_on_bench(entry_id: int, target_bench_slot: int = -1) -> bool:
 		return true
 	if occupant.entry_id == entry_id:
 		return true
-	## 点在建筑足迹延伸格上：不与锚上另一人自动互换。
+	## 点在足迹延伸格上：不与锚上另一人自动互换。
 	if occupant.bench_slot_index != target_bench_slot:
 		return false
 	var other_slot := from_slot
@@ -852,14 +844,6 @@ func _apply_triple_merge(group: Array[DeckEntry]) -> DeckEntry:
 	var consumed_seats: Array = []
 	for src in [a, b, c]:
 		consumed_seats.append(src.seat_index if src != null else -1)
-	## MAP_SHOP §5.2 / §5.3：护甲随机留 1；转职纹章按职去重全留。
-	var merged_eq := _pick_merge_equipment([a, b, c])
-	product.equipment = merged_eq
-	if merged_eq != null:
-		product.equipment_armor_max = merged_eq.get_armor_block()
-	else:
-		product.equipment_armor_max = 0
-	_merge_occupation_emblems(product, [a, b, c])
 	_merge_attached_buffs(product, [a, b, c])
 	_merge_attached_abilities(product, [a, b, c])
 	var enchant_src := earliest if earliest != null and earliest.has_enchant_trait() else null
@@ -875,49 +859,6 @@ func _apply_triple_merge(group: Array[DeckEntry]) -> DeckEntry:
 	_entries.append(product)
 	triple_merged.emit(product, consumed_seats)
 	return product
-
-
-func _pick_merge_equipment(sources: Array) -> EquipmentData:
-	var candidates: Array[EquipmentData] = []
-	for item in sources:
-		var entry := item as DeckEntry
-		if entry != null and entry.equipment != null and not entry.equipment.is_occupation_emblem():
-			candidates.append(entry.equipment)
-	if candidates.is_empty():
-		return null
-	var picked: EquipmentData
-	if candidates.size() == 1:
-		picked = candidates[0]
-	else:
-		var rng := _ensure_rng()
-		picked = candidates[rng.randi_range(0, candidates.size() - 1)]
-	## 合成结果持有独立副本，避免与源条目或池资源串改。
-	return picked.duplicate(true) as EquipmentData if picked != null else null
-
-
-## 三合一：合并转职后按职业去重；已与本职冲突的纹章丢弃。
-func _merge_occupation_emblems(product: DeckEntry, sources: Array) -> void:
-	if product == null:
-		return
-	product.occupation_emblems.clear()
-	var seen: Dictionary = {}
-	var native := product.get_native_occupation()
-	if not native.is_empty():
-		seen[native] = true
-	for item in sources:
-		var entry := item as DeckEntry
-		if entry == null:
-			continue
-		for emblem in entry.occupation_emblems:
-			if emblem == null or not emblem.is_occupation_emblem():
-				continue
-			var occ := emblem.get_granted_occupation()
-			if not SynergyOccupations.is_known(occ) or seen.has(occ):
-				continue
-			seen[occ] = true
-			var copy := emblem.duplicate(true) as EquipmentData
-			if copy != null:
-				product.occupation_emblems.append(copy)
 
 
 ## 落座时间最早（seq 最小且 >0）；皆未入座则 null。
@@ -1020,18 +961,6 @@ func _clone_entry(source: DeckEntry) -> DeckEntry:
 	entry.experience = source.experience
 	entry.bonus_attack = source.bonus_attack
 	entry.bonus_max_hp = source.bonus_max_hp
-	if source.equipment != null:
-		entry.equipment = source.equipment.duplicate(true) as EquipmentData
-	else:
-		entry.equipment = null
-	entry.equipment_armor_max = source.equipment_armor_max
-	entry.occupation_emblems.clear()
-	for emblem in source.occupation_emblems:
-		if emblem == null:
-			continue
-		var copy := emblem.duplicate(true) as EquipmentData
-		if copy != null:
-			entry.occupation_emblems.append(copy)
 	entry.seat_index = source.seat_index
 	entry.bench_slot_index = source.bench_slot_index
 	entry.seat_assign_seq = source.seat_assign_seq

@@ -12,10 +12,7 @@ static func run_all() -> bool:
 	_check("overflow_block_no_hp", _test_overflow_block_no_hp())
 	_check("partial_armor_no_hp_no_hurt", _test_partial_block())
 	_check("realtime_full_block", _test_realtime_full_block())
-	_check("armor_depletes_keeps_equipment", _test_armor_depletes())
-	_check("armor_refills_after_deplete", _test_armor_refill())
-	_check("partial_hit_leaves_remaining_armor", _test_armor_partial_deplete())
-	_check("combat_temp_armor_stacks_and_depletes_first", _test_combat_temp_armor_depletes_before_equipment())
+	_check("partial_hit_leaves_remaining_armor", _test_temp_armor_partial())
 	_check("lethal_skips_hurt", _test_lethal_skips_hurt())
 	_check("realtime_lethal_skips_hurt", _test_realtime_lethal_skips_hurt())
 	_check("nonlethal_still_hurts", _test_nonlethal_still_hurts())
@@ -41,7 +38,7 @@ static func _test_full_block() -> bool:
 	target.stats = UnitStats.new()
 	target.stats.max_hp = 20
 	target.current_hp = 20
-	target.armor_block = 5
+	target.grant_combat_temp_armor(5)
 	grid.place(target, Vector2i(1, 0))
 
 	var hurt_count := [0]
@@ -70,7 +67,7 @@ static func _test_overflow_block_no_hp() -> bool:
 	target.stats = UnitStats.new()
 	target.stats.max_hp = 5
 	target.current_hp = 5
-	target.armor_block = 2
+	target.grant_combat_temp_armor(2)
 	grid.place(target, Vector2i(1, 0))
 
 	var hurt_count := [0]
@@ -98,7 +95,7 @@ static func _test_partial_block() -> bool:
 	target.stats = UnitStats.new()
 	target.stats.max_hp = 20
 	target.current_hp = 20
-	target.armor_block = 2
+	target.grant_combat_temp_armor(2)
 	grid.place(target, Vector2i(1, 0))
 
 	var hurt_count := [0]
@@ -124,7 +121,7 @@ static func _test_realtime_full_block() -> bool:
 	unit.stats = UnitStats.new()
 	unit.stats.max_hp = 10
 	unit.current_hp = 10
-	unit.armor_block = 10
+	unit.grant_combat_temp_armor(10)
 	var rt := RtUnit.new(unit, Vector2(0.5, 0.5))
 	rt.skip_deploy()
 
@@ -146,113 +143,18 @@ static func _test_realtime_full_block() -> bool:
 	return true
 
 
-static func _test_armor_depletes() -> bool:
-	var grid := BoardGrid.new()
-	grid.configure(Vector2i(8, 8))
-	var bus := CombatEventBus.new()
-	var pipeline := DamagePipeline.new(bus, grid)
-	var eq := EquipmentData.new()
-	eq.id = "armor_t1"
-	eq.display_name = "护甲 I"
-	eq.armor_block = 5
-	var entry := DeckEntry.new()
-	entry.entry_id = 1
-	entry.attach_equipment(eq)
-	var target := UnitInstance.new("tank", Vector2i(1, 0), UnitInstance.Team.PLAYER)
-	target.stats = UnitStats.new()
-	target.stats.max_hp = 20
-	target.current_hp = 20
-	target.deck_entry_id = entry.entry_id
-	target._deck_entry_ref = weakref(entry)
-	target.armor_block = entry.get_armor_block()
-	grid.place(target, Vector2i(1, 0))
-
-	pipeline.apply_damage(null, target, 5)
-	if target.get_armor_block() != 0:
-		return false
-	if entry.equipment == null:
-		return false
-	if entry.get_armor_block() != 0:
-		return false
-	entry.refill_equipment_armor()
-	if entry.get_armor_block() != 5:
-		return false
-	if target.current_hp != 20:
-		return false
-	return true
-
-
-static func _test_armor_refill() -> bool:
-	var eq := EquipmentData.new()
-	eq.armor_block = 3
-	var entry := DeckEntry.new()
-	entry.attach_equipment(eq)
-	entry.apply_armor_remaining(0)
-	if entry.equipment == null:
-		return false
-	entry.refill_equipment_armor()
-	return entry.get_armor_block() == 3
-
-
-static func _test_armor_partial_deplete() -> bool:
-	var eq := EquipmentData.new()
-	eq.id = "armor_t3"
-	eq.armor_block = 10
-	var entry := DeckEntry.new()
-	entry.entry_id = 2
-	entry.attach_equipment(eq)
+static func _test_temp_armor_partial() -> bool:
 	var unit := UnitInstance.new("tank", Vector2i(0, 0), UnitInstance.Team.PLAYER)
 	unit.stats = UnitStats.new()
 	unit.stats.max_hp = 20
 	unit.current_hp = 20
-	unit._deck_entry_ref = weakref(entry)
-	unit.armor_block = entry.get_armor_block()
+	unit.grant_combat_temp_armor(10)
 	var leftover := unit.mitigate_incoming_damage(4)
 	if leftover != 0:
 		return false
 	if unit.get_armor_block() != 6:
 		return false
-	if entry.get_armor_block() != 6:
-		return false
-	if entry.equipment == null:
-		return false
-	return true
-
-
-static func _test_combat_temp_armor_depletes_before_equipment() -> bool:
-	var eq := EquipmentData.new()
-	eq.id = "armor_t1"
-	eq.armor_block = 5
-	var entry := DeckEntry.new()
-	entry.entry_id = 3
-	entry.attach_equipment(eq)
-	var unit := UnitInstance.new("tank", Vector2i(0, 0), UnitInstance.Team.PLAYER)
-	unit.stats = UnitStats.new()
-	unit.stats.max_hp = 20
-	unit.current_hp = 20
-	unit._deck_entry_ref = weakref(entry)
-	unit.armor_block = entry.get_armor_block()
-	unit.grant_combat_temp_armor(2)
-	if unit.get_armor_block() != 7:
-		return false
-	var leftover := unit.mitigate_incoming_damage(2)
-	if leftover != 0:
-		return false
-	if unit.combat_temp_armor != 0:
-		return false
-	if unit.armor_block != 5:
-		return false
-	if entry.get_armor_block() != 5:
-		return false
-	unit.grant_combat_temp_armor(2)
-	leftover = unit.mitigate_incoming_damage(4)
-	if leftover != 0:
-		return false
-	if unit.combat_temp_armor != 0:
-		return false
-	if unit.armor_block != 3:
-		return false
-	if entry.get_armor_block() != 3:
+	if unit.current_hp != 20:
 		return false
 	return true
 

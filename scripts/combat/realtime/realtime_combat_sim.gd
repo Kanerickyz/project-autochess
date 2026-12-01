@@ -618,10 +618,6 @@ func _advance_all_units_parallel() -> Dictionary:
 			if _boss_try_teleport(rt2, decision2.teleport_cell):
 				rt2.boss_teleport_cooldown_left = RtUnitBrain.BOSS_TELEPORT_COOLDOWN_SECONDS
 			continue
-		if decision2.cadence_tick:
-			_emit_attack_cadence(rt2)
-			_consume_turn_refresh_armed(rt2)
-			continue
 		if decision2.fire and rt2.target != null and rt2.target.is_alive():
 			_fire(rt2)
 			_consume_turn_refresh_armed(rt2)
@@ -663,9 +659,6 @@ func _tick_passive_skill_cadences(dt: float) -> void:
 		var interval := _passive_cadence_interval_seconds(rt)
 		if interval <= 0.0:
 			continue
-		## 建筑由 RtUnitBrain 走 attack_interval 节拍，避免双触发。
-		if RtUnitBrain.uses_attack_cadence(rt):
-			continue
 		rt.passive_cadence_remaining -= dt
 		if rt.passive_cadence_remaining > RtUnitBrain.TIME_EPSILON:
 			continue
@@ -680,7 +673,6 @@ func _emit_attack_cadence(rt: RtUnit) -> void:
 	payload.source = rt.unit
 	payload.target = rt.unit
 	_bus_emit(CombatEvents.ON_ATTACK_CADENCE, payload)
-	## 阵地节拍必须当场排空（召兵真值），不受 defer 观战队列影响。
 	_drain_effects(true)
 
 
@@ -800,17 +792,9 @@ func _resolve_separation(movers: Dictionary = {}) -> void:
 				var overlap := min_dist - dist
 				var a_moving := movers.has(a.get_instance_id())
 				var b_moving := movers.has(b.get_instance_id())
-				var a_immobile := a.unit != null and a.unit.cannot_move
-				var b_immobile := b.unit != null and b.unit.cannot_move
 				var a_share := 0.5
 				if a.is_deploying() and b.is_deploying():
 					continue
-				elif a_immobile and b_immobile:
-					continue
-				elif a_immobile:
-					a_share = 0.0
-				elif b_immobile:
-					a_share = 1.0
 				elif a.is_deploying():
 					a_share = 0.0
 				elif b.is_deploying():
@@ -1184,7 +1168,6 @@ func _boss_perform_summon(actor: RtUnit) -> void:
 			body.summon_cooldown_actions = 0
 			minion.unit_data = body
 		minion.is_combat_summon = true
-		minion.cannot_move = false
 		if minion.stats != null:
 			minion.stats.deploy_time = 0.0
 			minion.stats.steps_per_turn = maxi(2, minion.stats.steps_per_turn)

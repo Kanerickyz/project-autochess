@@ -2,7 +2,7 @@ class_name RecruitSession
 extends RefCounted
 ## 招募阶段逻辑：进门快照、抽候选人、招募/替换、刷新、重置、跳过/完成。
 ## 不拥有 UI；只改 DeckState（队伍 As-Is）与 RunEconomy 金币。
-## 候选人货架默认 5 **列**（RecruitConfig.candidate_count）；建筑占 footprint_w 列，条目数可少于 5。
+## 候选人货架默认 5 **列**（RecruitConfig.candidate_count）；每名候选人占 footprint_w 列。
 ## 每个可招募角色本局 9 份：招募成功才扣除，拿光后不再出现。
 
 signal session_changed
@@ -615,7 +615,7 @@ func _candidate_columns_used() -> int:
 	return col
 
 
-## 在已有 col_start 列占用下，用剩余货架列宽补抽候选人（建筑占 2 列则少占一个条目位）。
+## 在已有 col_start 列占用下，用剩余货架列宽补抽候选人。
 func _fill_candidates_by_column_budget(preferred_tier: int, col_start: int = 0) -> void:
 	var budget := get_candidate_column_budget()
 	var col := col_start

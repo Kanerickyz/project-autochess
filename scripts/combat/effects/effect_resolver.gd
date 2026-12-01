@@ -132,7 +132,7 @@ func clear_pending() -> void:
 	_pending_batches.clear()
 
 
-## 徽章等非技能来源：按 EffectAction 结算，不走升星倍率（owner=null）。
+## 非技能来源：按 EffectAction 结算，不走升星倍率（owner=null）。
 func apply_unscaled_action(action: EffectAction, target: UnitInstance) -> bool:
 	if action == null or target == null:
 		return false
@@ -1033,14 +1033,8 @@ func _execute_action(
 				return false
 			target.grant_combat_temp_armor(armor_grant)
 			print(
-				"[Effect] %s +%d combat armor (total=%d equip=%d temp=%d)"
-				% [
-					target.id,
-					armor_grant,
-					target.get_armor_block(),
-					target.get_equipment_armor_block(),
-					target.combat_temp_armor,
-				]
+				"[Effect] %s +%d combat armor (total=%d)"
+				% [target.id, armor_grant, target.get_armor_block()]
 			)
 			executed = true
 		EffectAction.Type.REMOVE_COMBAT_STATUS:
@@ -1705,7 +1699,7 @@ func _pick_spawn_cell(origin: Vector2i, prefer_origin: bool, prefer_player_half:
 	return candidates[0]
 
 
-## 节拍阵地召兵（幽灵墓地等）：优先建筑**朝敌一侧邻格**，而非半场最前线。
+## 持有者仍存活时的自身召唤：优先朝敌一侧邻格，而非半场最前线。
 func _pick_spawn_cell_toward_enemy(
 	origin: Vector2i,
 	team: UnitInstance.Team,

@@ -195,7 +195,7 @@ var ally_half_slide_y: float = 0.0
 var bench_slide_y: float = 0.0
 ## 招募模式：上半场画队伍、下半场画候选人（不走战斗 sim）。
 var recruit_active: bool = false
-## 地图商店：上半场队伍、下半场消耗品+装备货架（与招募分区一致）。
+## 地图商店：上半场队伍（与招募分区一致）。
 var map_shop_active: bool = false
 ## Array[Dictionary]：{index, kind, item, cell, cost?, affordable?, label?, summary?}
 var map_shop_offers: Array = []
@@ -306,7 +306,7 @@ var _bench_empty_press: int = -1
 var _motion := RealtimeUnitMotion.new()
 var _frame_shake := Vector2.ZERO
 var _info_card := RealtimeUnitInfoCard.new()
-## 主卡下方的附属信息卡（装备等）；顺序与 info.attachments 一致。
+## 主卡下方的附属信息卡（战斗状态）；顺序与 info.attachments 一致。
 var _info_attachment_cards: Array[RealtimeUnitInfoCard] = []
 const INFO_ATTACHMENT_GAP_PX := 8.0
 var _press_active := false
@@ -988,17 +988,6 @@ func _punch_combat_hp_badge(rt_id: int) -> void:
 		_combat_badge_tweens.erase(rt_id)
 		queue_redraw()
 	, CONNECT_ONE_SHOT)
-
-
-## 徽章开战兑现：对受影响单位攻血标做与邻座 aura 同款放大缩小提示。
-func punch_combat_units_for_badge_fx(rt_object_ids: Array) -> void:
-	for item in rt_object_ids:
-		var rt_id := int(item)
-		if rt_id == 0:
-			continue
-		_reveal_stat_badges(rt_id)
-		_punch_combat_hp_badge(rt_id)
-	queue_redraw()
 
 
 func _kill_combat_badge_punch(rt_id: int) -> void:
@@ -2260,7 +2249,7 @@ func _show_info_card(info: Dictionary, slide_dir: float = 0.0) -> void:
 	queue_redraw()
 
 
-## 战斗内技能播报：详卡贴在棋盘区底边、触发者列内；可叠状态/装备附属卡栈。
+## 战斗内技能播报：详卡贴在棋盘区底边、触发者列内；可叠状态附属卡栈。
 func _show_combat_broadcast_info_card(info: Dictionary, slide_dir: float = 0.0) -> void:
 	if info.is_empty():
 		return
@@ -2506,31 +2495,6 @@ func _find_status_attachment_card(status_id: StringName) -> RealtimeUnitInfoCard
 	return null
 
 
-## 展示步 ①②：整张**装备附属介绍卡**（与主技能卡分卡时）。
-func play_combat_equipment_info_reel_shake(equipment_id: StringName) -> void:
-	var card := _find_equipment_attachment_card(equipment_id)
-	if card != null:
-		card.play_settlement_reel_shake(
-			presentation_time_scale, _settlement_reel_amplitude_for_card(card)
-		)
-
-
-func _find_equipment_attachment_card(equipment_id: StringName) -> RealtimeUnitInfoCard:
-	var attachments: Array = _shown_info.get("attachments", [])
-	for i in attachments.size():
-		var att: Variant = attachments[i]
-		if not (att is Dictionary):
-			continue
-		var dict: Dictionary = att
-		if dict.get("attachment_kind") != UnitInfoText.INFO_ATTACHMENT_KIND_EQUIPMENT:
-			continue
-		if dict.get("equipment_id", &"") == equipment_id and i < _info_attachment_cards.size():
-			var c := _info_attachment_cards[i]
-			if c.visible:
-				return c
-	return null
-
-
 ## 命中测试：返回该位置单位的信息字典（含 center 本地坐标）；未命中返回空字典。
 func inspect_at(local_pos: Vector2) -> Dictionary:
 	if enchant_active:
@@ -2740,10 +2704,9 @@ func _info_from_entry(entry: DeckEntry, center: Vector2, inspect_key: String = "
 		"name": entry.get_display_name(),
 		"side_player": true,
 		"tier": entry.unit.tier if entry.unit != null else 0,
-		"occupation": UnitInfoText.get_occupation_label_from_unit_data(entry.unit),
 		"attack": stats.x,
 		"hp": stats.y,
-		"armor": entry.get_armor_block(),
+		"armor": 0,
 		"skills": UnitInfoText.get_skills_block_from_entry(entry, true),
 		"attachments": UnitInfoText.collect_info_attachments_from_entry(entry, true),
 		"texture": _art.get_texture(entry.get_unit_id(), true) if _art != null else null,
@@ -2775,7 +2738,6 @@ func _info_from_unit_data(
 		"name": UnitInfoText.get_display_name_from_unit_data(data) + star_tag,
 		"side_player": true,
 		"tier": data.tier,
-		"occupation": UnitInfoText.get_occupation_label_from_unit_data(data),
 		"attack": atk * stat_mult,
 		"hp": hp * stat_mult,
 		"skills": UnitInfoText.get_skills_block_from_unit_data(data, level, true),
@@ -2799,7 +2761,6 @@ func _info_from_instance(unit: UnitInstance, is_player: bool, attack: int, hp: i
 		"name": UnitInfoText.get_display_name(unit),
 		"side_player": is_player,
 		"tier": unit.unit_data.tier if unit.unit_data != null else 0,
-		"occupation": UnitInfoText.get_occupation_label(unit),
 		"attack": attack,
 		"hp": hp,
 		"armor": unit.get_armor_block(),
@@ -2819,9 +2780,6 @@ func _info_from_recruit_item_index(index: int, half_off: Vector2) -> Dictionary:
 	if not (dict is Dictionary):
 		return {}
 	var offer := dict as Dictionary
-	var kind: StringName = offer.get("kind", &"prepare")
-	if kind == &"equipment":
-		return _info_from_recruit_equipment_offer(offer, index, half_off)
 	var item: PrepareItemData = offer.get("item") as PrepareItemData
 	if item == null:
 		return {}
@@ -2863,46 +2821,6 @@ func _info_from_recruit_item_index(index: int, half_off: Vector2) -> Dictionary:
 		"hp": 0,
 		"skills": skills,
 		"texture": _recruit_prop_texture(item.id),
-	}
-
-
-func _info_from_recruit_equipment_offer(offer: Dictionary, index: int, half_off: Vector2) -> Dictionary:
-	var eq := offer.get("item") as EquipmentData
-	if eq == null:
-		return {}
-	var cell: Vector2i = offer.get("cell", NO_CELL)
-	if cell == NO_CELL:
-		return {}
-	var center := tile_to_local(Vector2(cell) + Vector2(0.5, 0.5)) + half_off
-	var skills := ""
-	var armor := 0
-	if eq.is_occupation_emblem():
-		skills = (
-			"转职纹章：附加职业「%s」。不替换本职；零护甲；同职拒装；可与护甲同挂。"
-			% eq.get_granted_occupation()
-		)
-	elif eq.is_weapon():
-		skills = "武器：拖到上区队伍角色购买；效果跨节点保留。"
-	else:
-		armor = eq.get_armor_block()
-		skills = (
-			"护甲 %d：有护甲时不扣血（伤害大于护甲时护甲归零、溢出也不扣血）。\n拖到上区队伍角色购买。"
-			% armor
-		)
-	return {
-		"inspect_key": "recruit_item:%d" % index,
-		"center": center,
-		"name": eq.get_display_name(),
-		"side_player": true,
-		"tier": 0,
-		"is_item": true,
-		"kind_label": "装备",
-		"cost": int(offer.get("cost", eq.cost)),
-		"attack": 0,
-		"hp": 0,
-		"armor": armor,
-		"skills": skills,
-		"texture": offer.get("icon") as Texture2D,
 	}
 
 
@@ -2949,34 +2867,17 @@ func _info_from_map_shop_offer_index(index: int, half_off: Vector2) -> Dictionar
 	if cell == NO_CELL:
 		return {}
 	var center := tile_to_local(Vector2(cell) + Vector2(0.5, 0.5)) + half_off
-	var kind: StringName = offer.get("kind", &"consumable")
-	var kind_label := "装备" if kind == &"equipment" else "消耗品"
+	var kind_label := "消耗品"
 	var skills := ""
 	var armor := 0
-	if kind == &"equipment":
-		var eq := offer.get("item") as EquipmentData
-		if eq != null:
-			if eq.is_occupation_emblem():
-				armor = 0
-				skills = (
-					"转职纹章：附加职业「%s」。不替换本职；零护甲；同职拒装；可与护甲同挂。"
-					% eq.get_granted_occupation()
-				)
-			else:
-				armor = eq.get_armor_block()
-				skills = (
-					"护甲 %d：有护甲时不扣血（伤害大于护甲时护甲归零、溢出也不扣血）。\n挂在一名队伍成员上，跨节点保留；离开战斗节点后回满；每角色最多一件。"
-					% armor
-				)
+	var cons := offer.get("item") as MapShopConsumableData
+	if cons != null:
+		skills = (
+			"%s\n永久改变目标角色属性；拖到上半场角色使用，该槽清空。"
+			% cons.get_effect_summary()
+		)
 	else:
-		var cons := offer.get("item") as MapShopConsumableData
-		if cons != null:
-			skills = (
-				"%s\n永久改变目标角色属性；拖到上半场角色使用，该槽清空。"
-				% cons.get_effect_summary()
-			)
-		else:
-			skills = String(offer.get("summary", ""))
+		skills = String(offer.get("summary", ""))
 	if skills.is_empty():
 		skills = String(offer.get("summary", "商店物品"))
 	return {
@@ -3038,24 +2939,7 @@ func _begin_recruit_item_drag(index: int, from_local: Vector2 = Vector2.ZERO) ->
 		return
 	var info: Dictionary = recruit_items[index]
 	var kind: StringName = info.get("kind", &"prepare")
-	if kind == &"equipment":
-		if info.get("item") == null:
-			return
-		_recruit_item_drag_index = index
-		_recruit_item_press_index = -1
-		_recruit_drag_index = -1
-		_recruit_press_index = -1
-		_recruit_team_drag_id = -1
-		_recruit_team_press_id = -1
-		recruit_pending_item_slot = index
-		_drag_active = true
-		_drag_radius = 0.55
-		_drag_visual_half_width = 0.0
-		_drag_visual_half_height = 0.0
-		_drag_label = String(info.get("label", ""))
-		_drag_unit_id = ""
-		_drag_texture = info.get("icon") as Texture2D
-	elif kind == &"prepare":
+	if kind == &"prepare":
 		var item: PrepareItemData = info.get("item") as PrepareItemData
 		if item == null or not item.needs_target():
 			## 旗帜不拖，走点击购买。
@@ -3977,7 +3861,7 @@ func _draw_enchant_forge(px: float, off: Vector2) -> void:
 				"center": tile_to_local(center_tile) + off,
 				"atk": DeckUpgradeService.get_display_attack(entry),
 				"hp": DeckUpgradeService.get_display_max_hp(entry),
-				"armor": entry.get_armor_block(),
+				"armor": 0,
 			})
 		if not label.is_empty():
 			var pos := cell_rect.position + Vector2(px * 0.05, px * 0.12)
@@ -4295,7 +4179,7 @@ func _draw_recruit_team(px: float, off: Vector2) -> void:
 			"atk": display.x,
 			"hp": display.y,
 			"alpha": alpha,
-			"armor": entry.get_armor_block(),
+			"armor": 0,
 			"scale": _entry_badge_scale(entry.entry_id),
 			"vis": _stat_badge_visibility_for(_lineup_stat_key(entry.entry_id)),
 		})
@@ -4395,7 +4279,7 @@ func _draw_catalog_units(px: float) -> void:
 		if deck_entry != null and stats != null:
 			atk = maxi(1, stats.attack + deck_entry.bonus_attack)
 			hp = maxi(1, stats.max_hp + deck_entry.bonus_max_hp)
-			armor = deck_entry.get_armor_block()
+			armor = 0
 		else:
 			var preview_mult := UnitInfoText.catalog_preview_stat_mult(catalog_preview_level)
 			atk = (stats.attack if stats != null else 0) * preview_mult
@@ -4605,39 +4489,6 @@ func _draw_recruit_items(px: float, off: Vector2) -> void:
 		if cell == NO_CELL:
 			continue
 		var index := int(info.get("index", -1))
-		var kind: StringName = info.get("kind", &"prepare")
-		if kind == &"equipment":
-			if info.get("item") == null:
-				continue
-			var alpha_eq := 0.4 if index == _recruit_item_drag_index else 1.0
-			var center_eq := Vector2(cell) + Vector2(0.5, 0.5)
-			var icon: Texture2D = info.get("icon") as Texture2D
-			var label := String(info.get("label", ""))
-			_draw_body(
-				center_eq,
-				0.55,
-				0.0,
-				0.0,
-				PLAYER_COLOR,
-				alpha_eq,
-				label,
-				px,
-				true,
-				off,
-				true,
-				"",
-				null,
-				Vector2.ZERO,
-				1.0,
-				-1.0,
-				-1.0,
-				_idle_seed_for("recruit_eq:%d" % index, index),
-				icon,
-			)
-			var cost_eq := int(info.get("cost", 0))
-			var affordable_eq := bool(info.get("affordable", true))
-			_draw_recruit_cost_tag(tile_to_local(center_eq) + off, cost_eq, affordable_eq, px)
-			continue
 		var item: PrepareItemData = info.get("item") as PrepareItemData
 		if item == null:
 			continue
@@ -4781,7 +4632,7 @@ func _draw_prepare_slots(px: float) -> void:
 			"atk": display.x,
 			"hp": display.y,
 			"alpha": alpha,
-			"armor": entry.get_armor_block(),
+			"armor": 0,
 			"scale": _entry_badge_scale(entry.entry_id),
 			"vis": _stat_badge_visibility_for(_lineup_stat_key(entry.entry_id)),
 		})
@@ -4872,7 +4723,7 @@ func _draw_bench_row(px: float) -> void:
 			"atk": DeckUpgradeService.get_display_attack(entry),
 			"hp": DeckUpgradeService.get_display_max_hp(entry),
 			"alpha": alpha,
-			"armor": entry.get_armor_block(),
+			"armor": 0,
 		})
 	for job in badge_jobs:
 		_draw_stat_badges(
@@ -5001,7 +4852,7 @@ func _footprint_cell_spans(
 	return Vector2(legacy, legacy)
 
 
-## 锚格 + 单位足迹 → 绘制/命中用的逻辑 tile 中心（2×1 建筑横跨两列）。
+## 锚格 + 单位足迹 → 绘制/命中用的逻辑 tile 中心（footprint_w 横跨多列）。
 func footprint_center_tile(anchor_cell: Vector2i, unit: UnitData) -> Vector2:
 	var fw := 1.0
 	var fh := 1.0
@@ -5011,7 +4862,7 @@ func footprint_center_tile(anchor_cell: Vector2i, unit: UnitData) -> Vector2:
 	return Vector2(float(anchor_cell.x) + fw * 0.5, float(anchor_cell.y) + fh * 0.5)
 
 
-## 角色库分页：多格列建筑占 footprint_w 列，行内不足时换行。
+## 角色库分页：足迹宽占 footprint_w 列，行内不足时换行。
 ## max_rows≤0 不限制行数；否则 y≥max_rows 的条目丢弃。
 static func layout_catalog_cells_for_units(
 	units: Array,
@@ -5065,7 +4916,7 @@ func _draw_body(
 	var rx := maxf(3.0, _resolve_visual_half(visual_half_width, body_radius, 1.3) * px)
 	var ry := maxf(3.0, _resolve_visual_half(visual_half_height, body_radius, 1.6) * px)
 	var fp_cells := _footprint_cell_spans(footprint_span, footprint_w_cells, footprint_h_cells)
-	## 足迹按列/行分别拉剪影（建筑 1×2 只加宽不加高）。
+	## 足迹按列/行分别拉剪影。
 	if fp_cells.x >= 1.5:
 		rx *= minf(1.9, 1.0 + (fp_cells.x - 1.0) * 0.4)
 	if fp_cells.y >= 1.5:

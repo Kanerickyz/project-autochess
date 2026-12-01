@@ -14,10 +14,8 @@ signal recruit_finished(kept_changes: bool)
 signal enchant_finished(did_fuse: bool)
 ## 地图商店离开回地图。
 signal map_shop_finished
-## 胜后徽章三选一结束（picked=是否领取）。
-signal badge_finished(picked: bool)
 
-enum Phase { IDLE, PREPARE, COMBAT, RESULT, RECRUIT, ENCHANT, MAP_SHOP, BADGE }
+enum Phase { IDLE, PREPARE, COMBAT, RESULT, RECRUIT, ENCHANT, MAP_SHOP }
 
 const HINT_SECONDS := 2.0
 const NO_CELL := Vector2i(-1, -1)
@@ -114,12 +112,6 @@ var _lock_phase_active: bool = false
 var _timestop_queue: RealtimeTimestopQueue = RealtimeTimestopQueue.new()
 var _combo_tracker: CombatComboTracker = CombatComboTracker.new()
 var _combo_hud: ComboCounterHud
-var _synergy_tag_hud: SynergyTagHud
-var _badge_owned_bar: BadgeOwnedBar
-var _badge_pick_overlay: BadgePickOverlay
-var _badge_session: BadgeSession
-## 本局持有徽章 id（由 Run 注入；跨遭遇保留）。
-var _owned_badge_ids: PackedStringArray = PackedStringArray()
 ## 一动已结束但技能尾巴未播完：等待结算队列排空后再清零连击。
 var _combo_reset_after_skill_tail: bool = false
 ## 正在执行「先卡再结算」的第二拍；ON_EFFECT_RESOLVED 只捕获 payload，不再入队。
@@ -274,9 +266,6 @@ func _ready() -> void:
 	_ensure_bench_row()
 	_ensure_tier_unlock_toast()
 	_ensure_combo_hud()
-	_ensure_synergy_tag_hud()
-	_ensure_badge_owned_bar()
-	_ensure_badge_pick_overlay()
 	_enchant_ui.setup(self)
 	_enchant_session.session_finished.connect(_on_enchant_session_finished)
 	_map_shop_ui.setup(self)
@@ -384,19 +373,6 @@ func set_world_backdrop_mode(enabled: bool) -> void:
 		_hud.visible = not enabled
 	if _dock != null:
 		_dock.visible = not enabled
-	if _synergy_tag_hud != null:
-		## 地图阶段隐藏战斗 HUD 时一并隐藏职业 Tag 条。
-		if enabled:
-			_synergy_tag_hud.visible = false
-		else:
-			_refresh_synergy_tag_hud()
-	if _badge_owned_bar != null:
-		if enabled:
-			_badge_owned_bar.visible = false
-		else:
-			_refresh_badge_owned_bar()
-	if _badge_pick_overlay != null and enabled:
-		_badge_pick_overlay.hide_offers()
 	if _result_overlay != null and enabled:
 		_result_overlay.visible = false
 	if _arena != null:
@@ -584,177 +560,6 @@ func _ensure_combo_hud() -> void:
 	_arena.add_child(_combo_hud)
 
 
-func _ensure_synergy_tag_hud() -> void:
-	if _synergy_tag_hud != null:
-		return
-	## 全屏 IGNORE 浮层挂在战斗根上（相对本控件坐标），避免 Arena clip，也不吃 VBox 排版。
-	var overlay := get_node_or_null("SynergyTagOverlay") as Control
-	if overlay == null:
-		overlay = Control.new()
-		overlay.name = "SynergyTagOverlay"
-		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
-		overlay.z_index = 60
-		add_child(overlay)
-	_synergy_tag_hud = SynergyTagHud.new()
-	_synergy_tag_hud.name = "SynergyTagHud"
-	overlay.add_child(_synergy_tag_hud)
-
-
-func _ensure_badge_owned_bar() -> void:
-	if _badge_owned_bar != null and is_instance_valid(_badge_owned_bar):
-		return
-	_badge_owned_bar = BadgeOwnedBar.new()
-	_badge_owned_bar.name = "BadgeOwnedBar"
-	## 进 DockBox 顶端一行：与胶带/开战按钮分区，避免盖住「倍速」。
-	var dock_box: Node = null
-	if _dock != null:
-		dock_box = _dock.get_node_or_null("DockBox")
-	if dock_box != null:
-		dock_box.add_child(_badge_owned_bar)
-		dock_box.move_child(_badge_owned_bar, 0)
-	else:
-		add_child(_badge_owned_bar)
-
-
-func _ensure_badge_pick_overlay() -> void:
-	if _badge_pick_overlay != null:
-		return
-	_badge_pick_overlay = BadgePickOverlay.new()
-	_badge_pick_overlay.name = "BadgePickOverlay"
-	_badge_pick_overlay.z_index = 80
-	_badge_pick_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_badge_pick_overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_badge_pick_overlay.grow_vertical = Control.GROW_DIRECTION_BOTH
-	_badge_pick_overlay.badge_picked.connect(_on_badge_pick_chosen)
-	_badge_pick_overlay.badge_skipped.connect(_on_badge_pick_skipped)
-	_badge_pick_overlay.badge_long_pressed.connect(_on_badge_pick_long_pressed)
-	add_child(_badge_pick_overlay)
-
-
-## Run 注入本局已持有徽章；跨遭遇调用以刷新底栏。
-func set_owned_badge_ids(ids: PackedStringArray) -> void:
-	_owned_badge_ids = ids.duplicate()
-	_refresh_badge_owned_bar()
-
-
-func get_owned_badge_ids() -> PackedStringArray:
-	return _owned_badge_ids.duplicate()
-
-
-func _refresh_badge_owned_bar() -> void:
-	_ensure_badge_owned_bar()
-	if _badge_owned_bar == null:
-		return
-	if _world_backdrop_mode:
-		_badge_owned_bar.visible = false
-		return
-	match _phase:
-		Phase.PREPARE, Phase.RECRUIT, Phase.COMBAT, Phase.RESULT, Phase.BADGE:
-			pass
-		_:
-			_badge_owned_bar.visible = false
-			return
-	var badges := BadgeCatalog.resolve_owned(_owned_badge_ids)
-	_badge_owned_bar.set_owned_badges(badges)
-
-
-## 胜后徽章三选一；结束后发 badge_finished。
-func enter_badge(session: BadgeSession) -> void:
-	if session == null:
-		push_error("RealtimeBattleController.enter_badge: session is null")
-		return
-	_badge_session = session
-	_ensure_badge_pick_overlay()
-	_hide_combat_chrome_for_recruit()
-	_set_phase(Phase.BADGE)
-	if _encounter_label != null:
-		_encounter_label.text = "徽章"
-	if _phase_label != null:
-		_phase_label.text = "徽章三选一"
-		_phase_label.modulate = Color.WHITE
-	_badge_pick_overlay.show_offers(session.get_candidates())
-	_refresh_badge_owned_bar()
-
-
-func exit_badge() -> void:
-	if _badge_pick_overlay != null:
-		_badge_pick_overlay.hide_offers()
-	_badge_session = null
-	if _phase == Phase.BADGE:
-		_set_phase(Phase.IDLE)
-
-
-func get_badge_session() -> BadgeSession:
-	return _badge_session
-
-
-func _on_badge_pick_chosen(index: int) -> void:
-	if _badge_session == null or not _badge_session.is_active:
-		return
-	var result := _badge_session.try_pick(index)
-	if not bool(result.get("ok", false)):
-		return
-	_owned_badge_ids = (
-		_badge_session.run_state.get_owned_badge_ids()
-		if _badge_session.run_state != null
-		else _owned_badge_ids
-	)
-	_finish_badge_phase(true)
-
-
-func _on_badge_pick_skipped() -> void:
-	if _badge_session == null or not _badge_session.is_active:
-		return
-	_badge_session.skip()
-	_finish_badge_phase(false)
-
-
-func _on_badge_pick_long_pressed(badge: BadgeData) -> void:
-	## 说明卡由 BadgePickOverlay 自带（覆盖 Dim）；持有条兜底同步文案。
-	if badge == null:
-		return
-	_ensure_badge_owned_bar()
-	if _badge_owned_bar != null:
-		_badge_owned_bar.show_info_for(badge)
-
-
-func _finish_badge_phase(picked: bool) -> void:
-	if _badge_pick_overlay != null:
-		_badge_pick_overlay.hide_offers()
-	_badge_session = null
-	_refresh_badge_owned_bar()
-	if _phase == Phase.BADGE:
-		_set_phase(Phase.IDLE)
-	badge_finished.emit(picked)
-
-
-func _apply_owned_badges_to_sim() -> void:
-	if _sim == null or _owned_badge_ids.is_empty():
-		return
-	var allies: Array = []
-	var enemies: Array = []
-	var rt_by_unit_id: Dictionary = {}
-	for item in _sim.get_units():
-		var rt := item as RtUnit
-		if rt == null or rt.unit == null or not rt.is_alive():
-			continue
-		rt_by_unit_id[rt.unit.instance_id] = rt
-		if rt.unit.team == UnitInstance.Team.PLAYER:
-			allies.append(rt.unit)
-		elif rt.unit.team == UnitInstance.Team.ENEMY:
-			enemies.append(rt.unit)
-	var applied := BadgeCombatApplier.apply_combat_start(
-		_owned_badge_ids,
-		allies,
-		enemies,
-		_sim.get_effect_resolver(),
-	)
-	_pulse_badge_fx_on_units(applied, rt_by_unit_id)
-
-
 func _apply_enchant_traits_to_sim() -> void:
 	if _sim == null or _deck_state == null:
 		return
@@ -772,47 +577,6 @@ func _apply_enchant_traits_to_sim() -> void:
 		allies,
 		_sim.get_effect_resolver(),
 	)
-
-
-## 开战徽章兑现后：受影响单位攻血标放大缩小（对齐邻座 aura 提示）。
-func _pulse_badge_fx_on_units(applied: Dictionary, rt_by_unit_id: Dictionary) -> void:
-	if _arena == null or applied.is_empty():
-		return
-	var ids: Array = []
-	for list_key in ["buffed_allies", "buffed_enemies"]:
-		var units: Variant = applied.get(list_key, [])
-		if not (units is Array):
-			continue
-		for u in units as Array:
-			var unit := u as UnitInstance
-			if unit == null:
-				continue
-			var rt: RtUnit = rt_by_unit_id.get(unit.instance_id) as RtUnit
-			if rt != null:
-				ids.append(rt.get_instance_id())
-	if not ids.is_empty():
-		_arena.punch_combat_units_for_badge_fx(ids)
-
-
-func _refresh_synergy_tag_hud() -> void:
-	if _synergy_tag_hud == null:
-		return
-	if _world_backdrop_mode:
-		_synergy_tag_hud.visible = false
-		return
-	## 准备 / 招募 / 战斗（含结算）展示已入座职业计数；地图商店 / 附魔 / 地图隐藏。
-	match _phase:
-		Phase.PREPARE, Phase.RECRUIT, Phase.COMBAT, Phase.RESULT:
-			pass
-		_:
-			_synergy_tag_hud.visible = false
-			return
-	## 招募阶段座位在 _recruit_team_slots；准备/战斗用 _slots。
-	var board := _slots
-	if _phase == Phase.RECRUIT and _recruit_team_slots != null:
-		board = _recruit_team_slots
-	var counts := SynergyOccupations.count_from_seated_entries(board)
-	_synergy_tag_hud.set_occupation_rows(counts)
 
 
 func _reset_combo_display() -> void:
@@ -1862,14 +1626,10 @@ func get_map_shop_service() -> MapShopService:
 	return _map_shop_service
 
 
-func _on_map_shop_offer_drop(kind: StringName, slot_index: int, entry_id: int) -> void:
+func _on_map_shop_offer_drop(_kind: StringName, slot_index: int, entry_id: int) -> void:
 	if _phase != Phase.MAP_SHOP or _map_shop_service == null or _map_shop_ui.is_animating():
 		return
-	var result: Dictionary
-	if kind == &"equipment":
-		result = _map_shop_service.try_buy_equipment_on_entry(slot_index, entry_id)
-	else:
-		result = _map_shop_service.try_buy_consumable_on_entry(slot_index, entry_id)
+	var result := _map_shop_service.try_buy_consumable_on_entry(slot_index, entry_id)
 	if int(result.get("result", MapShopService.BuyResult.FAILED)) != MapShopService.BuyResult.OK:
 		var reason := String(result.get("reason", ""))
 		match reason:
@@ -1879,15 +1639,11 @@ func _on_map_shop_offer_drop(kind: StringName, slot_index: int, entry_id: int) -
 				_map_shop_ui.set_hint("无效目标")
 			"empty_slot":
 				_map_shop_ui.set_hint("货架已空")
-			"occupation_conflict":
-				_map_shop_ui.set_hint("已有该职业，无法再装同职纹章")
 			_:
 				_map_shop_ui.set_hint("无法购买")
 		on_map_shop_changed()
 		return
-	if kind == &"equipment":
-		_map_shop_ui.set_hint("已装备")
-	elif bool(result.get("destroyed", false)):
+	if bool(result.get("destroyed", false)):
 		_map_shop_ui.set_hint("生命归零，角色已销毁")
 	else:
 		_map_shop_ui.set_hint("消耗品已生效")
@@ -1964,8 +1720,6 @@ func _begin_combat_from_prepare() -> void:
 	_rebuild_cards()
 
 	## 4–5) 锁操作（进入 COMBAT 后不可改座/刷新/出牌）+ 触发游戏开始。
-	## 徽章开战效果先于 OnCombatStart 技能入队（同源 EffectResolver；无升星倍率）。
-	_apply_owned_badges_to_sim()
 	_apply_enchant_traits_to_sim()
 	## 锁阵开战技能可短串行入队；排空后并行战斗不再 defer / 不播介绍卡。
 	_sim.defer_effect_resolve = true
@@ -2016,7 +1770,6 @@ func _spawn_combat_sim_from_lock(silent: bool) -> Array:
 		var entry := _slots.get_entry(slot_i)
 		if entry == null:
 			continue
-		entry.refill_equipment_armor()
 		var cell := _slots.get_cell(slot_i)
 		var unit := UnitInstance.from_deck_entry(entry, cell, UnitInstance.Team.PLAYER)
 		if unit == null:
@@ -2157,8 +1910,6 @@ func _apply_phase_grid_theme(phase: Phase, animate: bool) -> void:
 			theme_id = PhaseGridPalettes.ThemeId.MAP_SHOP
 		Phase.ENCHANT:
 			theme_id = PhaseGridPalettes.ThemeId.ENCHANT
-		Phase.BADGE:
-			theme_id = PhaseGridPalettes.ThemeId.BADGE
 	_solid_bg.set_theme_id(theme_id, animate)
 
 
@@ -2442,7 +2193,6 @@ func _load_persistent_seats_into_prepare() -> void:
 		if _slots.try_assign_with_seq(entry.seat_index, entry, entry.seat_assign_seq):
 			placed_pop += pop_cost
 	_refresh_bench_row()
-	_refresh_synergy_tag_hud()
 
 
 func _sync_slot_visuals() -> void:
@@ -2859,8 +2609,7 @@ func _rewind_tape_to_turn(target_turns: int) -> void:
 	if _sim == null:
 		_tape_rewinding = false
 		return
-	## 与实战一致：徽章开战效果 → defer 开战技能 → flush。
-	_apply_owned_badges_to_sim()
+	## 与实战一致：附魔开战效果 → defer 开战技能 → flush。
 	_apply_enchant_traits_to_sim()
 	## 与实战一致：开战前先 defer，开战技能入队后经 flush 排空并排行动队列。
 	## 重演循环内保持 defer，每步后瞬时排空（等价播报时长为 0），避免与实战分叉提前终局。
@@ -3273,26 +3022,6 @@ func _build_recruit_item_previews() -> Array:
 			"affordable": _recruit_shop.can_afford_item(i) if item != null else false,
 			"label": item.get_display_name() if item != null else "",
 		})
-	var equipment := _recruit_shop.get_equipment_offers()
-	if equipment.is_empty():
-		return result
-	var equip_cells := _build_recruit_equipment_cells(equipment.size())
-	var base := items.size()
-	for i in equipment.size():
-		var eq: EquipmentData = equipment[i]
-		var cell := equip_cells[i] if i < equip_cells.size() else NO_CELL
-		var cost := eq.cost if eq != null else 0
-		result.append({
-			"index": base + i,
-			"kind": &"equipment",
-			"equip_slot": i,
-			"item": eq,
-			"cell": cell,
-			"cost": cost,
-			"affordable": _recruit_shop.can_afford_equipment(i) if eq != null else false,
-			"label": eq.get_display_name() if eq != null else "",
-			"icon": eq.get_icon() if eq != null else null,
-		})
 	return result
 
 
@@ -3353,25 +3082,6 @@ func _recruit_action_row_y() -> int:
 	return _recruit_layout_action_y()
 
 
-func _build_recruit_equipment_cells(count: int) -> Array[Vector2i]:
-	var n := maxi(0, count)
-	var cells: Array[Vector2i] = []
-	if n <= 0:
-		return cells
-	var y := _recruit_action_row_y() + 1
-	var gap := 1
-	var block_w := n + maxi(0, n - 1) * gap
-	if block_w > _board_size.x:
-		gap = 0
-		block_w = n
-	var start_x := (_board_size.x - block_w) / 2
-	start_x = clampi(start_x, 0, maxi(0, _board_size.x - 1))
-	for i in n:
-		var x := clampi(start_x + i * (1 + gap), 0, maxi(0, _board_size.x - 1))
-		cells.append(Vector2i(x, y))
-	return cells
-
-
 func _build_recruit_item_cells(count: int) -> Array[Vector2i]:
 	var n := maxi(0, count)
 	if n <= 0:
@@ -3429,7 +3139,7 @@ func _refresh_recruit_hud() -> void:
 		if _recruit_pending_item_slot >= 0:
 			_recruit_hint.text = "点上区队伍角色使用药水，或拖到角色上"
 		elif _recruit_subphase == RecruitSubPhase.ITEMS:
-			_recruit_hint.text = "招募商店：药水/旗帜/装备（拖角色使用）；点「去选人」进入候选人"
+			_recruit_hint.text = "招募商店：药水/旗帜（拖角色使用）；点「去选人」进入候选人"
 		elif _recruit_session.require_nonempty_roster and roster_n < 1:
 			_recruit_hint.text = "开局招募：至少招募 1 名单位后才能继续"
 		elif _recruit_session.needs_replace():
@@ -3583,9 +3293,6 @@ func _on_recruit_team_pressed(entry_id: int) -> void:
 func _on_recruit_item_pressed(item_slot: int) -> void:
 	if _phase != Phase.RECRUIT or _recruit_animating or _recruit_shop == null or not _recruit_shop.is_open():
 		return
-	if _recruit_shop.is_equipment_preview_index(item_slot):
-		_show_recruit_item_hint("拖装备到上区队伍角色购买")
-		return
 	var item := _recruit_shop.get_item_offer(item_slot)
 	if item == null:
 		return
@@ -3615,9 +3322,6 @@ func _on_recruit_item_pressed(item_slot: int) -> void:
 func _on_recruit_item_drop(item_slot: int, entry_id: int) -> void:
 	if _phase != Phase.RECRUIT or _recruit_animating:
 		return
-	if _recruit_shop != null and _recruit_shop.is_equipment_preview_index(item_slot):
-		_try_apply_recruit_equipment(item_slot, entry_id)
-		return
 	_try_apply_recruit_potion(item_slot, entry_id)
 
 
@@ -3638,30 +3342,6 @@ func _try_apply_recruit_potion(item_slot: int, entry_id: int) -> void:
 		_sync_recruit_arena()
 		return
 	_show_recruit_item_hint("道具已生效")
-	_sync_recruit_arena()
-	_refresh_recruit_hud()
-
-
-func _try_apply_recruit_equipment(item_slot: int, entry_id: int) -> void:
-	if _recruit_shop == null or not _recruit_shop.is_open() or _deck_state == null:
-		return
-	var equip_slot := item_slot - _recruit_shop.get_item_offers().size()
-	var result := _recruit_shop.try_buy_equipment_on_entry(equip_slot, _deck_state, entry_id)
-	_recruit_pending_item_slot = -1
-	if int(result.get("result", RecruitShopService.BuyResult.FAILED)) != RecruitShopService.BuyResult.OK:
-		var reason := String(result.get("reason", ""))
-		match reason:
-			"cant_afford":
-				_show_recruit_item_hint("金币不足")
-			"occupation_conflict":
-				_show_recruit_item_hint("无法装备（职业冲突或已满）")
-			"no_target":
-				_show_recruit_item_hint("无效目标")
-			_:
-				_show_recruit_item_hint("无法购买装备")
-		_sync_recruit_arena()
-		return
-	_show_recruit_item_hint("装备已生效")
 	_sync_recruit_arena()
 	_refresh_recruit_hud()
 
@@ -3722,9 +3402,9 @@ func _try_recruit(candidate_index: int, replace_entry_id: int, seat_index: int =
 		"roster_full", "need_replace":
 			_recruit_hint.text = "拥有已满：请出售腾位，或点选上区角色替换"
 		"seat_cap_full":
-			_recruit_hint.text = "上场人口已满（建筑占 2）"
+			_recruit_hint.text = "上场人口已满"
 		"seat_occupied":
-			_recruit_hint.text = "该格不够放此单位（建筑需连续 2 格）"
+			_recruit_hint.text = "该格不够放此单位"
 		_:
 			_recruit_hint.text = "无法招募（%s）" % reason
 
@@ -4302,8 +3982,6 @@ func _on_combat_finished(won: bool) -> void:
 	if _result_overlay_pending or _phase == Phase.RESULT:
 		return
 	_result_overlay_pending = true
-	if _deck_state != null:
-		_deck_state.refill_all_equipment_armor()
 	_timestop_queue.clear()
 	_combo_reset_after_skill_tail = false
 	_release_combat_skill_info_visibility()
@@ -4641,8 +4319,6 @@ func _combat_phase_status_text() -> String:
 func _refresh_hud() -> void:
 	if _encounter_label == null:
 		return
-	_refresh_synergy_tag_hud()
-	_refresh_badge_owned_bar()
 	if _phase == Phase.RECRUIT:
 		_refresh_recruit_hud()
 		return
@@ -4702,8 +4378,6 @@ func _refresh_hud() -> void:
 			_phase_label.text = "附魔"
 		Phase.MAP_SHOP:
 			_phase_label.text = "商店"
-		Phase.BADGE:
-			_phase_label.text = "徽章三选一"
 		_:
 			_phase_label.text = "等待"
 

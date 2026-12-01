@@ -12,7 +12,6 @@ var team: Team
 var unit_data: UnitData
 var deck_entry_id: int = -1
 var level: int = 1
-var cannot_move: bool = false
 var attached_abilities: Array[AbilityData] = []
 var stats: UnitStats
 var current_hp: int
@@ -36,19 +35,13 @@ var banked_turn_refresh_bonus_pending: bool = false
 const COMBAT_SKILL_HEAL_BUDGET: int = 100
 ## 队伍条目 runtime 主技能（熔印者等）；优先于 unit_data.ability。
 var main_ability_override: AbilityData = null
-## 来自 DeckEntry 装备的护甲抵挡；受伤结算前抵消伤害，受击消耗。
-var armor_block: int = 0
-## 本场技能授予的临时护甲（可叠加；遭遇结束随实例销毁；不回写队伍装备）。
+## 本场技能授予的临时护甲（可叠加；遭遇结束随实例销毁）。
 var combat_temp_armor: int = 0
-## 本场远程投射普攻命中加伤（徽章等；护甲前；遭遇结束随实例销毁）。
-var combat_ranged_hit_bonus: int = 0
-## 本场普攻额外伤害（地图商店武器；护甲前；遭遇结束随实例销毁）。
-var combat_attack_flat_bonus: int = 0
 ## 本场攻击间隔倍率（1=原速；叠乘缩短；遭遇结束随实例销毁）。
 var combat_attack_interval_factor: float = 1.0
 ## 自上次暴击后连续未暴击普攻次数（保底用；玩家不可见；遭遇内）。
 var crit_miss_streak: int = 0
-## 弱引用回写队伍装备（耗尽销毁）；召唤物等无队伍条目时为空。
+## 弱引用回写队伍条目；召唤物等无队伍条目时为空。
 var _deck_entry_ref: WeakRef = null
 
 
@@ -88,18 +81,7 @@ static func sync_from_deck_entry(unit: UnitInstance, entry: DeckEntry) -> void:
 	if new_max > old_max:
 		unit.current_hp += new_max - old_max
 	unit.current_hp = clampi(unit.current_hp, 0, new_max)
-	var rule_no_move: bool = bool(entry.rule_flags.get("cannot_move", false))
-	var data_immobile := entry.unit.immobile
-	unit.cannot_move = rule_no_move or data_immobile
-	unit.armor_block = entry.get_armor_block()
-	unit.combat_attack_flat_bonus = 0
 	unit.combat_attack_interval_factor = 1.0
-	var main_eq := entry.equipment
-	if main_eq != null and main_eq.is_weapon():
-		unit.combat_attack_flat_bonus = maxi(0, main_eq.weapon_attack_bonus)
-		var haste := maxi(0, main_eq.weapon_haste_percent)
-		if haste > 0:
-			unit.scale_combat_attack_interval(haste)
 	unit._deck_entry_ref = weakref(entry)
 	unit.attached_abilities = entry.attached_abilities.duplicate()
 	if entry.runtime_main_ability != null:
@@ -150,8 +132,6 @@ static func from_unit_data(data: UnitData, cell: Vector2i, team: Team) -> UnitIn
 	unit.stats = data.stats.duplicate_stats() if data.stats else UnitStats.new()
 	_clamp_ranged_attack_distance(unit.stats)
 	unit.current_hp = unit.stats.max_hp
-	if data.immobile:
-		unit.cannot_move = true
 	return unit
 
 
@@ -299,14 +279,10 @@ func scale_combat_attack_interval(reduce_percent: int) -> void:
 
 
 func get_armor_block() -> int:
-	return maxi(0, armor_block) + maxi(0, combat_temp_armor)
+	return maxi(0, combat_temp_armor)
 
 
-func get_equipment_armor_block() -> int:
-	return maxi(0, armor_block)
-
-
-## 本场临时护甲（与装备护甲叠加显示；受击时优先消耗）。
+## 本场临时护甲（受击时消耗）。
 func grant_combat_temp_armor(amount: int) -> void:
 	if amount <= 0:
 		return
@@ -321,33 +297,17 @@ func get_linked_deck_entry() -> DeckEntry:
 
 ## 护甲抵消后的最终扣血；≤0 表示本次未扣血（不算受伤）。
 ## 有剩余护甲时本次伤害不扣血（含伤害大于护甲：护甲归零、溢出也不扣血）；仅消耗护甲。
-## 耗尽后回写队伍（装备保留，下一场战斗节点开战回满）。
 func mitigate_incoming_damage(amount: int) -> int:
 	if amount <= 0:
 		return 0
 	var temp := maxi(0, combat_temp_armor)
-	var equip := maxi(0, armor_block)
-	var total := temp + equip
-	if total <= 0:
+	if temp <= 0:
 		return amount
 	if amount >= temp:
 		combat_temp_armor = 0
-		var equip_hit := amount - temp
-		if equip_hit > 0 and equip > 0:
-			armor_block = maxi(0, equip - equip_hit)
-			_sync_armor_to_deck_entry()
 	else:
 		combat_temp_armor = temp - amount
 	return 0
-
-
-func _sync_armor_to_deck_entry() -> void:
-	if _deck_entry_ref == null:
-		return
-	var entry := _deck_entry_ref.get_ref() as DeckEntry
-	if entry == null:
-		return
-	entry.apply_armor_remaining(armor_block)
 
 
 func get_all_effect_specs() -> Array[EffectSpec]:
@@ -363,7 +323,4 @@ func get_all_effect_specs() -> Array[EffectSpec]:
 	for attached in attached_abilities:
 		if attached != null:
 			specs.append_array(attached.effect_specs)
-	var entry := get_linked_deck_entry()
-	if entry != null and entry.equipment != null and entry.equipment.is_weapon():
-		specs.append_array(entry.equipment.build_weapon_effect_specs())
 	return specs

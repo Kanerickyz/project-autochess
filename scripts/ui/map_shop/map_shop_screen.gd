@@ -9,7 +9,7 @@ const CARD_SCENE := preload("res://scenes/ui/unit_card_display.tscn")
 const SEAT_ROWS := 4
 const SEAT_COLS := 5
 const SLOT_MIN := Vector2(128, 72)
-## 与 UnitCardDisplay.SIZE_DEFAULT 对齐，并留装备行高度。
+## 与 UnitCardDisplay.SIZE_DEFAULT 对齐。
 const SEAT_MIN := Vector2(118, 168)
 const SEAT_CARD_SIZE := Vector2(110.0, 138.0)
 
@@ -23,7 +23,6 @@ var _busy: bool = false
 @onready var _refresh_btn: Button = %RefreshButton
 @onready var _leave_btn: Button = %LeaveButton
 @onready var _consumable_row: HBoxContainer = %ConsumableRow
-@onready var _equipment_row: HBoxContainer = %EquipmentRow
 @onready var _seat_grid: GridContainer = %SeatGrid
 
 
@@ -69,8 +68,6 @@ func _ensure_ui_nodes() -> void:
 		_leave_btn = get_node_or_null("%LeaveButton") as Button
 	if _consumable_row == null:
 		_consumable_row = get_node_or_null("%ConsumableRow") as HBoxContainer
-	if _equipment_row == null:
-		_equipment_row = get_node_or_null("%EquipmentRow") as HBoxContainer
 	if _seat_grid == null:
 		_seat_grid = get_node_or_null("%SeatGrid") as GridContainer
 		if _seat_grid != null:
@@ -98,11 +95,7 @@ func _on_deck_changed() -> void:
 
 func _refresh_all() -> void:
 	_refresh_gold()
-	## 本切片货架不含消耗品行。
-	if _consumable_row != null:
-		_consumable_row.visible = false
-		_clear_children(_consumable_row)
-	_rebuild_equipment_slots()
+	_rebuild_consumable_slots()
 	_rebuild_seats()
 	if _refresh_btn != null and _service != null:
 		var cost := _service.get_refresh_cost()
@@ -127,27 +120,14 @@ func _rebuild_consumable_slots() -> void:
 	var offers := _service.get_consumable_offers()
 	for i in offers.size():
 		var item: MapShopConsumableData = offers[i] as MapShopConsumableData
-		_consumable_row.add_child(_make_offer_slot(i, true, item))
+		_consumable_row.add_child(_make_offer_slot(i, item))
 
 
-func _rebuild_equipment_slots() -> void:
-	if _equipment_row == null:
-		return
-	_clear_children(_equipment_row)
-	if _service == null:
-		return
-	var offers := _service.get_equipment_offers()
-	for i in offers.size():
-		var item: EquipmentData = offers[i] as EquipmentData
-		_equipment_row.add_child(_make_offer_slot(i, false, item))
-
-
-func _make_offer_slot(index: int, is_consumable: bool, item: Resource) -> PanelContainer:
+func _make_offer_slot(index: int, item: Resource) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = SLOT_MIN
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.set_meta("slot_index", index)
-	panel.set_meta("is_consumable", is_consumable)
 	panel.set_meta("item", item)
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.16, 0.18, 0.22, 0.95)
@@ -172,20 +152,11 @@ func _make_offer_slot(index: int, is_consumable: bool, item: Resource) -> PanelC
 		detail.text = ""
 		cost_l.text = ""
 		panel.modulate = Color(1, 1, 1, 0.45)
-	elif is_consumable:
+	elif item is MapShopConsumableData:
 		var c := item as MapShopConsumableData
 		title.text = c.get_display_name()
 		detail.text = c.get_effect_summary()
 		cost_l.text = "售价 %d" % c.cost
-		panel.set_drag_forwarding(_get_offer_drag_data.bind(panel), Callable(), Callable())
-	else:
-		var e := item as EquipmentData
-		title.text = e.get_display_name()
-		if e.is_occupation_emblem():
-			detail.text = "附加职业：%s" % e.get_granted_occupation()
-		else:
-			detail.text = "护甲抵挡 %d" % e.get_armor_block()
-		cost_l.text = "售价 %d" % e.cost
 		panel.set_drag_forwarding(_get_offer_drag_data.bind(panel), Callable(), Callable())
 	col.add_child(title)
 	col.add_child(detail)
@@ -202,15 +173,12 @@ func _get_offer_drag_data(at_position: Vector2, panel: PanelContainer) -> Varian
 	var preview := Label.new()
 	if item is MapShopConsumableData:
 		preview.text = (item as MapShopConsumableData).get_display_name()
-	elif item is EquipmentData:
-		preview.text = (item as EquipmentData).get_display_name()
 	else:
 		return null
 	panel.set_drag_preview(preview)
 	return {
 		"kind": "map_shop_offer",
 		"slot_index": int(panel.get_meta("slot_index", -1)),
-		"is_consumable": bool(panel.get_meta("is_consumable", true)),
 	}
 
 
@@ -279,41 +247,6 @@ func _make_seat_cell(seat_index: int) -> PanelContainer:
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		panel.set_meta("entry_id", entry.entry_id)
 		panel.set_meta("unit_card", card)
-		if entry.equipment != null or not entry.occupation_emblems.is_empty():
-			var eq_row := HBoxContainer.new()
-			eq_row.alignment = BoxContainer.ALIGNMENT_CENTER
-			eq_row.add_theme_constant_override("separation", 4)
-			eq_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			col.add_child(eq_row)
-			if entry.equipment != null:
-				var armor_tex := UiStatIcons.armor_texture()
-				if armor_tex != null:
-					var icon := TextureRect.new()
-					icon.texture = armor_tex
-					icon.custom_minimum_size = Vector2(14, 14)
-					icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-					icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-					icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-					eq_row.add_child(icon)
-				var eq := Label.new()
-				eq.add_theme_font_size_override("font_size", 11)
-				eq.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				eq.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
-				eq.text = "%s %d" % [entry.get_equipment_display_name(), entry.get_armor_block()]
-				eq.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				eq_row.add_child(eq)
-			if not entry.occupation_emblems.is_empty():
-				var extra: PackedStringArray = []
-				for emblem in entry.occupation_emblems:
-					if emblem != null:
-						extra.append(emblem.get_granted_occupation())
-				var oc := Label.new()
-				oc.add_theme_font_size_override("font_size", 11)
-				oc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				oc.add_theme_color_override("font_color", Color(0.85, 0.75, 1.0))
-				oc.text = "转职 %s" % " / ".join(extra)
-				oc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				eq_row.add_child(oc)
 
 	var drag_cb := _get_seat_drag_data.bind(panel) if entry != null and entry.unit != null else Callable()
 	panel.set_drag_forwarding(drag_cb, _can_drop_on_seat.bind(panel), _drop_on_seat.bind(panel))
@@ -383,7 +316,6 @@ func _drop_on_seat(_at_position: Vector2, data: Variant, panel: PanelContainer) 
 	if kind == "map_shop_offer":
 		_try_buy_on_seat(
 			int(data.get("slot_index", -1)),
-			bool(data.get("is_consumable", true)),
 			seat_index,
 		)
 
@@ -399,13 +331,12 @@ func _on_seat_gui_input(event: InputEvent, panel: PanelContainer) -> void:
 	var seat_index := int(panel.get_meta("seat_index", -1))
 	_try_buy_on_seat(
 		int(_selected_offer.get_meta("slot_index", -1)),
-		bool(_selected_offer.get_meta("is_consumable", true)),
 		seat_index,
 	)
 	_selected_offer = null
 
 
-func _try_buy_on_seat(slot_index: int, is_consumable: bool, seat_index: int) -> void:
+func _try_buy_on_seat(slot_index: int, seat_index: int) -> void:
 	if _busy or _service == null or _deck == null:
 		return
 	var entry := _deck.get_entry_at_seat(seat_index)
@@ -413,28 +344,20 @@ func _try_buy_on_seat(slot_index: int, is_consumable: bool, seat_index: int) -> 
 		_hint_label.text = "请拖到有角色的座位"
 		return
 	_busy = true
-	var result: Dictionary
-	if is_consumable:
-		result = _service.try_buy_consumable_on_entry(slot_index, entry.entry_id)
-	else:
-		result = _service.try_buy_equipment_on_entry(slot_index, entry.entry_id)
+	var result := _service.try_buy_consumable_on_entry(slot_index, entry.entry_id)
 	_busy = false
 	if int(result.get("result", MapShopService.BuyResult.FAILED)) != MapShopService.BuyResult.OK:
 		var reason := String(result.get("reason", "failed"))
 		if reason == "cant_afford":
 			_hint_label.text = "金币不足"
-		elif reason == "occupation_conflict":
-			_hint_label.text = "已有该职业，无法再装同职纹章"
 		else:
 			_hint_label.text = "购买失败"
 		_refresh_all()
 		return
-	if is_consumable and bool(result.get("destroyed", false)):
+	if bool(result.get("destroyed", false)):
 		_hint_label.text = "生命归零，角色已销毁"
-	elif is_consumable:
-		_hint_label.text = "已使用消耗品"
 	else:
-		_hint_label.text = "已装备"
+		_hint_label.text = "已使用消耗品"
 	_refresh_all()
 
 
@@ -447,7 +370,7 @@ func _on_refresh_pressed() -> void:
 	if int(result.get("result", MapShopService.BuyResult.FAILED)) != MapShopService.BuyResult.OK:
 		_hint_label.text = "金币不足，无法刷新"
 	else:
-		_hint_label.text = "已刷新装备货架"
+		_hint_label.text = "已刷新"
 	_refresh_all()
 
 
