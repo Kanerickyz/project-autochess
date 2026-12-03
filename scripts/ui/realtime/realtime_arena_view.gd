@@ -8,7 +8,9 @@ signal board_pressed(tile_pos: Vector2)
 signal card_dropped(entry_id: int, tile_pos: Vector2)
 ## 招募：候选人拖放到上半场；replace_entry_id≥0 为替换（仅点选路径会发）；seat_index≥0 为指定空座。
 signal recruit_drop(candidate_index: int, replace_entry_id: int, seat_index: int)
-## 招募：候选人拖到非法落点（如已占座）；reason 如 occupied_seat。
+## 招募：候选人拖到备战空格，直接购买并落到该格。
+signal recruit_candidate_bench_drop(candidate_index: int, bench_slot: int)
+## 招募：候选人拖到非法落点（如已占座）；reason 如 occupied_seat / bench_occupied。
 signal recruit_drop_rejected(reason: StringName)
 signal recruit_candidate_pressed(candidate_index: int)
 signal recruit_team_pressed(entry_id: int)
@@ -1572,7 +1574,7 @@ func _gui_input_recruit(event: InputEvent) -> void:
 			accept_event()
 			return
 		if _recruit_drag_index >= 0:
-			_finish_recruit_drag(cell)
+			_finish_recruit_drag(cell, mb.position)
 			accept_event()
 			return
 		if _recruit_item_drag_index >= 0:
@@ -2986,7 +2988,7 @@ func _finish_recruit_item_drag(cell: Vector2i) -> void:
 	queue_redraw()
 
 
-func _finish_recruit_drag(cell: Vector2i) -> void:
+func _finish_recruit_drag(cell: Vector2i, release_local: Vector2 = Vector2.ZERO) -> void:
 	var index := _recruit_drag_index
 	_recruit_drag_index = -1
 	_recruit_press_index = -1
@@ -3001,6 +3003,11 @@ func _finish_recruit_drag(cell: Vector2i) -> void:
 	## 拖到锁定落点：切换锁定，不购买。
 	if _is_recruit_lock_cell(cell):
 		recruit_candidate_lock.emit(index)
+		queue_redraw()
+		return
+	var release_pos := release_local if release_local != Vector2.ZERO else get_local_mouse_position()
+	## 备战在中线下方：先于「下半场非法」判断，拖到空格即购买。
+	if _try_finish_recruit_candidate_on_bench(index, release_pos):
 		queue_redraw()
 		return
 	var mid := BoardHalf.midline_row(board_size.y)
@@ -3023,6 +3030,29 @@ func _finish_recruit_drag(cell: Vector2i) -> void:
 				seat_i = -1
 	recruit_drop.emit(index, -1, seat_i)
 	queue_redraw()
+
+
+## 松手在备战行：空锚格发购买；命中但放不下则拒绝。未落在备战上返回 false。
+func _try_finish_recruit_candidate_on_bench(index: int, release_pos: Vector2) -> bool:
+	if not bench_visible or not is_pointer_over_bench(release_pos):
+		return false
+	var unit := _recruit_candidate_unit(index)
+	var hit := find_bench_slot_at_local(release_pos)
+	var anchor := -1
+	if bench_slots != null:
+		anchor = bench_slots.resolve_bench_drop_anchor(hit, unit)
+	if anchor < 0:
+		recruit_drop_rejected.emit(&"bench_occupied")
+		return true
+	recruit_candidate_bench_drop.emit(index, anchor)
+	return true
+
+
+func _recruit_candidate_unit(index: int) -> UnitData:
+	if index < 0 or index >= recruit_candidates.size():
+		return null
+	var info: Dictionary = recruit_candidates[index]
+	return info.get("unit") as UnitData
 
 
 func _begin_recruit_team_drag(entry_id: int, from_local: Vector2 = Vector2.ZERO) -> void:
@@ -3487,6 +3517,8 @@ func _drop_data(at_position: Vector2, data: Variant) -> void:
 	if dict.has(RECRUIT_CANDIDATE_KEY) and recruit_active:
 		var index := int(dict[RECRUIT_CANDIDATE_KEY])
 		_recruit_drag_index = -1
+		if _try_finish_recruit_candidate_on_bench(index, at_position):
+			return
 		var mid := BoardHalf.midline_row(board_size.y)
 		if cell == NO_CELL or cell.y >= mid:
 			return
@@ -4528,7 +4560,25 @@ func _draw_recruit_item_drop_hint(px: float, mid: int) -> void:
 	draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(1, 1, 1, 0.9))
 
 
+func _draw_recruit_bench_buy_hint(px: float) -> void:
+	var unit := _recruit_candidate_unit(_recruit_drag_index)
+	var hit := find_bench_slot_at_local(_drag_pointer)
+	var anchor := -1
+	if bench_slots != null:
+		anchor = bench_slots.resolve_bench_drop_anchor(hit, unit)
+	var slot_i := anchor if anchor >= 0 else hit
+	if slot_i < 0:
+		return
+	var center := bench_slot_center_local(slot_i)
+	var rect := Rect2(center - Vector2(px, px) * 0.5, Vector2(px, px))
+	var ok := anchor >= 0
+	draw_rect(rect, Color(0.35, 0.95, 0.45, 0.35) if ok else Color(1.0, 0.25, 0.2, 0.3))
+
+
 func _draw_recruit_drop_hint(px: float, mid: int) -> void:
+	if _recruit_drag_index >= 0 and bench_visible and is_pointer_over_bench(_drag_pointer):
+		_draw_recruit_bench_buy_hint(px)
+		return
 	var cell := _hover_cell
 	if cell == NO_CELL:
 		return

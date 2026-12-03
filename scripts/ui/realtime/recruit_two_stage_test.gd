@@ -1,7 +1,7 @@
 class_name RecruitTwoStageTest
 extends RefCounted
 
-## 胜后招募两段：Session 层仍一次 roll 候选；UI 由 RealtimeBattleController 分 ITEMS → ROSTER。
+## 胜后招募：Session 一次 roll 候选。UI 直接进候选人（不再先停道具商店）。
 
 
 static var _failures: int = 0
@@ -43,7 +43,7 @@ static func _test_post_victory_session_flag() -> void:
 	session.configure(load("res://resources/recruit/default_recruit_config.tres") as RecruitConfig, deck, econ, rng)
 	session.require_nonempty_roster = false
 	session.begin(0.5, 4, 20)
-	_assert(not session.require_nonempty_roster, "post-victory: two-stage in UI")
+	_assert(not session.require_nonempty_roster, "post-victory: empty roster may finish")
 	_assert(session.get_candidates().size() > 0, "candidates pre-rolled")
 
 
