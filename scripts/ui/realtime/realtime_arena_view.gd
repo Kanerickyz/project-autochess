@@ -1500,7 +1500,7 @@ func _gui_input_recruit(event: InputEvent) -> void:
 				_begin_press(mb.position, press_info, bench_tap)
 				accept_event()
 				return
-			var cand := _find_recruit_candidate_at(cell) if recruit_roster_visible else -1
+			var cand := _find_recruit_candidate_at_local(mb.position) if recruit_roster_visible else -1
 			if cand >= 0:
 				_recruit_press_index = cand
 				_recruit_item_press_index = -1
@@ -2900,19 +2900,17 @@ func _info_from_map_shop_offer_index(index: int, half_off: Vector2) -> Dictionar
 
 
 func _candidate_needs_replace(index: int) -> bool:
-	if index < 0 or index >= recruit_candidates.size():
+	var info := _recruit_candidate_info(index)
+	if info.is_empty():
 		return recruit_needs_replace
-	var info: Dictionary = recruit_candidates[index]
 	if info.has("needs_replace"):
 		return bool(info.get("needs_replace", false))
 	return recruit_needs_replace
 
 
 func _begin_recruit_drag(index: int, from_local: Vector2 = Vector2.ZERO) -> void:
-	if index < 0 or index >= recruit_candidates.size():
-		return
-	var info: Dictionary = recruit_candidates[index]
-	if info.get("unit") == null:
+	var info := _recruit_candidate_info(index)
+	if info.is_empty() or info.get("unit") == null:
 		return
 	_recruit_drag_index = index
 	_recruit_press_index = -1
@@ -3049,10 +3047,22 @@ func _try_finish_recruit_candidate_on_bench(index: int, release_pos: Vector2) ->
 
 
 func _recruit_candidate_unit(index: int) -> UnitData:
-	if index < 0 or index >= recruit_candidates.size():
+	var info := _recruit_candidate_info(index)
+	if info.is_empty():
 		return null
-	var info: Dictionary = recruit_candidates[index]
 	return info.get("unit") as UnitData
+
+
+## 预览数组会跳过已买空槽，槽位号不等于数组下标。
+func _recruit_candidate_info(slot: int) -> Dictionary:
+	if slot < 0:
+		return {}
+	for info in recruit_candidates:
+		if not (info is Dictionary):
+			continue
+		if int((info as Dictionary).get("index", -1)) == slot:
+			return info
+	return {}
 
 
 func _begin_recruit_team_drag(entry_id: int, from_local: Vector2 = Vector2.ZERO) -> void:
@@ -3147,6 +3157,44 @@ func _find_recruit_candidate_at(cell: Vector2i) -> int:
 		if cell.x >= c.x and cell.x < c.x + fw and cell.y >= c.y and cell.y < c.y + fh:
 			return int(info.get("index", -1))
 	return -1
+
+
+## 逻辑格优先：点在哪一栏就是哪一栏。
+## 纸片身体和价签常常高出逻辑格，高出的部分按离纸片中心更近的槽接拖。
+func _find_recruit_candidate_at_local(local_pos: Vector2) -> int:
+	var shelf_pos := local_pos - Vector2(0.0, ally_half_slide_y)
+	var by_cell := _find_recruit_candidate_at(_tile_to_shelf_cell(local_to_tile(shelf_pos)))
+	if by_cell >= 0:
+		return by_cell
+	var px := get_cell_px()
+	var ally_off := Vector2(0.0, ally_half_slide_y)
+	var best := -1
+	var best_d := INF
+	for info in recruit_candidates:
+		if not (info is Dictionary):
+			continue
+		var unit: UnitData = info.get("unit") as UnitData
+		var cell: Vector2i = info.get("cell", NO_CELL)
+		if unit == null or cell == NO_CELL:
+			continue
+		var center := tile_to_local(footprint_center_tile(cell, unit)) + ally_off
+		var fw := float(maxi(1, unit.footprint_w))
+		var hit_half_w := px * 0.5 * maxf(fw, SPRITE_MAX_WIDTH_CELLS)
+		var feet_y := center.y + px * 0.38
+		var badge_h := get_fitted_stat_badge_size(px, 1).y
+		var hit := Rect2(
+			center.x - hit_half_w,
+			feet_y - px * 1.6,
+			hit_half_w * 2.0,
+			px * 1.6 + badge_h * 2.35,
+		)
+		if not hit.has_point(local_pos):
+			continue
+		var d := local_pos.distance_squared_to(center)
+		if d < best_d:
+			best_d = d
+			best = int(info.get("index", -1))
+	return best
 
 
 func _find_recruit_item_at(cell: Vector2i) -> int:
@@ -4076,10 +4124,9 @@ func _draw_recruit_lock_slot(px: float, off: Vector2) -> void:
 	if not hot:
 		return
 	var label := "锁定"
-	if _recruit_drag_index >= 0 and _recruit_drag_index < recruit_candidates.size():
-		var info: Dictionary = recruit_candidates[_recruit_drag_index]
-		if bool(info.get("locked", false)):
-			label = "解锁"
+	var lock_info := _recruit_candidate_info(_recruit_drag_index)
+	if not lock_info.is_empty() and bool(lock_info.get("locked", false)):
+		label = "解锁"
 	var font := get_theme_default_font()
 	var font_size := clampi(int(px * 0.36), 10, 16)
 	var text_size := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
@@ -4612,9 +4659,7 @@ func _draw_recruit_drop_hint(px: float, mid: int) -> void:
 	draw_rect(cell_rect, Color(0.35, 0.95, 0.45, 0.35) if ok else Color(1.0, 0.25, 0.2, 0.3))
 	if _drag_visual_alive:
 		return
-	var info: Dictionary = {}
-	if _recruit_drag_index >= 0 and _recruit_drag_index < recruit_candidates.size():
-		info = recruit_candidates[_recruit_drag_index]
+	var info := _recruit_candidate_info(_recruit_drag_index)
 	var unit: UnitData = info.get("unit") as UnitData if not info.is_empty() else null
 	var stats := unit.stats if unit != null else null
 	var radius := stats.body_radius if stats != null else _drag_radius
