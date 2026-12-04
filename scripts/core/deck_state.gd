@@ -602,6 +602,45 @@ func try_place_on_bench(entry_id: int, target_bench_slot: int = -1) -> bool:
 	return true
 
 
+## 备战 ↔ 已入座：备战成员占对方锚点座位，原入座者落到备战成员空出的备战格。
+## 任一方足迹放不下则失败，不改占位。
+func try_swap_bench_with_seat(bench_entry_id: int, target_seat: int) -> bool:
+	var entry := get_entry(bench_entry_id)
+	if entry == null or entry.seat_index >= 0:
+		return false
+	if target_seat < 0 or target_seat >= get_slot_count():
+		return false
+	var other := get_entry_at_seat(target_seat)
+	if other == null or other.entry_id == entry.entry_id:
+		return false
+	_ensure_bench_slot_layout()
+	var bench_slot := entry.bench_slot_index
+	if bench_slot < 0:
+		return false
+	var dest := other.seat_index
+	if dest < 0:
+		return false
+	var seated_after := (
+		get_seated_population()
+		- other.get_roster_population()
+		+ entry.get_roster_population()
+	)
+	if seated_after > get_max_size():
+		return false
+	if not is_seat_free_for_unit(dest, entry.unit, other.entry_id):
+		return false
+	if not is_bench_free_for_unit(bench_slot, other.unit, entry.entry_id):
+		return false
+	other.seat_index = -1
+	other.bench_slot_index = -1
+	_set_seat(entry, dest, true)
+	other.seat_index = -1
+	other.seat_assign_seq = 0
+	other.bench_slot_index = bench_slot
+	deck_changed.emit()
+	return true
+
+
 ## 已入座 → 备战（首空格）。备战满且无交换目标时失败。
 func try_move_seat_to_bench(entry_id: int, target_bench_slot: int = -1) -> bool:
 	var entry := get_entry(entry_id)

@@ -293,14 +293,16 @@ func needs_replace_for_candidate(candidate_index: int) -> bool:
 	return true
 
 
-## 点买（seat_index<0 且无 replace）：上场未满→首空座；上场满且备战未满→备战；都满→失败。
+## 点买（seat_index<0、bench_slot<0 且无 replace）：上场未满→首空座；上场满且备战未满→备战；都满→失败。
 ## 拖到空座：seat_index≥0 落到该座。
+## 拖到备战空格：bench_slot≥0 落到该格（不改点买优先上场）。
 ## 点选替换：replace_entry_id≥0，旧人不退金、继承座位（UI 拖候选人盖到已占座须拒绝，勿走本路径）。
 ## 例外：总拥有满但可三合一时允许短暂溢出买入。
 func try_recruit(
 	candidate_index: int,
 	replace_entry_id: int = -1,
 	seat_index: int = -1,
+	bench_slot: int = -1,
 ) -> Dictionary:
 	var result := {
 		"ok": false,
@@ -345,6 +347,9 @@ func try_recruit(
 		session_changed.emit()
 		return result
 
+	if bench_slot >= 0:
+		return _try_recruit_onto_bench(candidate_index, unit, cost, bench_slot, result)
+
 	var merge_overflow := is_roster_full() and can_recruit_via_merge(unit)
 	if is_roster_full() and not merge_overflow:
 		result["reason"] = "roster_full"
@@ -382,6 +387,53 @@ func try_recruit(
 	return result
 
 
+## 拖候选人到指定备战格：扣费后落到该格。放不下则不扣费。
+func _try_recruit_onto_bench(
+	candidate_index: int,
+	unit: UnitData,
+	cost: int,
+	bench_slot: int,
+	result: Dictionary,
+) -> Dictionary:
+	if bench_slot >= DeckState.BENCH_CAPACITY:
+		result["reason"] = "bad_bench"
+		return result
+	var merge_overflow := is_roster_full() and can_recruit_via_merge(unit)
+	if is_roster_full() and not merge_overflow:
+		result["reason"] = "roster_full"
+		return result
+	if not merge_overflow and not deck.can_bench_more():
+		result["reason"] = "bench_full"
+		return result
+	if not merge_overflow and not deck.is_bench_free_for_unit(bench_slot, unit):
+		result["reason"] = "bench_occupied"
+		return result
+	if not economy.spend(cost):
+		result["reason"] = "no_gold"
+		return result
+	var entry := deck.add_entry(unit, 0, -1, true)
+	if entry == null:
+		economy.grant(cost)
+		result["reason"] = "add_failed"
+		return result
+	if (
+		entry.seat_index < 0
+		and entry.bench_slot_index != bench_slot
+		and deck.is_bench_free_for_unit(bench_slot, entry.unit, entry.entry_id)
+	):
+		deck.try_place_on_bench(entry.entry_id, bench_slot)
+	_note_copy_taken(unit)
+	_pin_column_span(candidate_index)
+	candidates[candidate_index] = null
+	_set_candidate_locked(candidate_index, false)
+	result["ok"] = true
+	result["reason"] = "merged" if merge_overflow else "benched"
+	result["entry"] = entry
+	result["seat_index"] = entry.seat_index
+	session_changed.emit()
+	return result
+
+
 ## 招募上区换座：写回 DeckState 持久占位（与准备换座同一规则）。
 func try_swap_seat(entry_id: int, target_seat: int) -> bool:
 	if not is_active or deck == null:
@@ -389,6 +441,18 @@ func try_swap_seat(entry_id: int, target_seat: int) -> bool:
 	if deck.get_entry(entry_id) == null:
 		return false
 	if not deck.swap_seats(entry_id, target_seat):
+		return false
+	session_changed.emit()
+	return true
+
+
+## 招募：备战成员与已入座成员互换（双方换到对方原来的席位）。
+func try_swap_bench_with_seat(entry_id: int, target_seat: int) -> bool:
+	if not is_active or deck == null:
+		return false
+	if deck.get_entry(entry_id) == null:
+		return false
+	if not deck.try_swap_bench_with_seat(entry_id, target_seat):
 		return false
 	session_changed.emit()
 	return true

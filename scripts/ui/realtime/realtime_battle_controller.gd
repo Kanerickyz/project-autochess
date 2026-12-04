@@ -233,6 +233,7 @@ func _ready() -> void:
 	_arena.board_pressed.connect(_on_board_pressed)
 	_arena.card_dropped.connect(_on_card_dropped)
 	_arena.recruit_drop.connect(_on_recruit_drop)
+	_arena.recruit_candidate_bench_drop.connect(_on_recruit_candidate_bench_drop)
 	_arena.recruit_drop_rejected.connect(_on_recruit_drop_rejected)
 	_arena.recruit_candidate_pressed.connect(_on_recruit_candidate_pressed)
 	_arena.recruit_team_pressed.connect(_on_recruit_team_pressed)
@@ -1402,10 +1403,8 @@ func enter_recruit(session: RecruitSession, enter_seconds: float = -1.0) -> void
 	await get_tree().process_frame
 	_bind_recruit_session()
 	_open_recruit_shop()
-	if session.require_nonempty_roster:
-		_recruit_subphase = RecruitSubPhase.ROSTER
-	else:
-		_recruit_subphase = RecruitSubPhase.ITEMS
+	## 胜后与开局都直接看候选人；道具行同屏，不再先停在招募商店。
+	_recruit_subphase = RecruitSubPhase.ROSTER
 	## 无滑入动画时保持 slide=0，避免候选人先被推到屏外（Web 上 Tween 失败会整屏空白）。
 	if _arena != null:
 		if seconds <= 0.001:
@@ -3145,7 +3144,7 @@ func _refresh_recruit_hud() -> void:
 		elif _recruit_session.needs_replace():
 			_recruit_hint.text = "拥有已满：先出售腾位，或拖候选人到上区替换（旧人不退金）；可三合一时可点买"
 		else:
-			_recruit_hint.text = "点买优先上场；备战可拖空座/点按自动上阵；座位可拖回备战"
+			_recruit_hint.text = "点买优先上场；拖到备战空格直接购买；备战与上场可互换"
 	if _recruit_refresh_btn != null:
 		_recruit_refresh_btn.visible = _recruit_subphase == RecruitSubPhase.ROSTER
 		_recruit_refresh_btn.disabled = _recruit_animating or not _recruit_session.can_refresh()
@@ -3193,12 +3192,22 @@ func _on_recruit_drop(candidate_index: int, replace_entry_id: int, seat_index: i
 	_try_recruit(candidate_index, -1, seat_index)
 
 
+func _on_recruit_candidate_bench_drop(candidate_index: int, bench_slot: int) -> void:
+	if _phase != Phase.RECRUIT or _recruit_animating or _recruit_session == null:
+		return
+	if _recruit_subphase != RecruitSubPhase.ROSTER:
+		return
+	_try_recruit(candidate_index, -1, -1, bench_slot)
+
+
 func _on_recruit_drop_rejected(reason: StringName) -> void:
 	if _phase != Phase.RECRUIT or _recruit_hint == null:
 		return
 	match reason:
 		&"occupied_seat":
 			_recruit_hint.text = "不能拖到已上场角色上，请拖到空座位"
+		&"bench_occupied":
+			_recruit_hint.text = "无法放到该备战格"
 		_:
 			_recruit_hint.text = "无法放置"
 
@@ -3212,8 +3221,15 @@ func _on_recruit_team_seat_drop(entry_id: int, target_seat: int) -> void:
 			if _recruit_hint != null:
 				_recruit_hint.text = "已上阵"
 			return
+		var seat_empty := _deck_state != null and _deck_state.is_seat_free(target_seat)
+		if not seat_empty and _recruit_session.try_swap_bench_with_seat(entry_id, target_seat):
+			_recruit_selected_replace_id = -1
+			_set_selected(-1)
+			if _recruit_hint != null:
+				_recruit_hint.text = "已与上场互换"
+			return
 		if _recruit_hint != null:
-			_recruit_hint.text = "备战只能上到空座位"
+			_recruit_hint.text = "无法上阵" if seat_empty else "无法与该席位互换"
 		return
 	if _recruit_session.try_swap_seat(entry_id, target_seat):
 		_recruit_selected_replace_id = -1
@@ -3228,13 +3244,21 @@ func _on_recruit_team_seat_drop(entry_id: int, target_seat: int) -> void:
 func _on_recruit_team_bench_drop(entry_id: int, bench_slot: int) -> void:
 	if _phase != Phase.RECRUIT or _recruit_animating or _recruit_session == null:
 		return
+	var was_seated := _is_seated_entry(entry_id)
+	var swapped_with := -1
+	if was_seated and _deck_state != null:
+		var occupant := _deck_state.get_entry_at_bench_slot(bench_slot)
+		if occupant != null and occupant.entry_id != entry_id:
+			swapped_with = occupant.entry_id
 	if try_move_seat_to_bench(entry_id, bench_slot):
 		_recruit_selected_replace_id = -1
 		if _recruit_hint != null:
-			if _is_bench_entry(entry_id):
-				_recruit_hint.text = "已调整备战位置"
-			else:
+			if swapped_with >= 0 and _is_seated_entry(swapped_with):
+				_recruit_hint.text = "已与备战互换"
+			elif was_seated:
 				_recruit_hint.text = "已移入备战"
+			else:
+				_recruit_hint.text = "已调整备战位置"
 		return
 	if _recruit_hint != null:
 		_recruit_hint.text = "备战已满或无法放置"
@@ -3386,8 +3410,18 @@ func _on_recruit_shop_changed() -> void:
 	_refresh_recruit_hud()
 
 
-func _try_recruit(candidate_index: int, replace_entry_id: int, seat_index: int = -1) -> void:
-	var result := _recruit_session.try_recruit(candidate_index, replace_entry_id, seat_index)
+func _try_recruit(
+	candidate_index: int,
+	replace_entry_id: int,
+	seat_index: int = -1,
+	bench_slot: int = -1,
+) -> void:
+	var result := _recruit_session.try_recruit(
+		candidate_index,
+		replace_entry_id,
+		seat_index,
+		bench_slot,
+	)
 	if result.get("ok", false):
 		_recruit_selected_candidate = -1
 		_recruit_selected_replace_id = -1
@@ -3405,6 +3439,10 @@ func _try_recruit(candidate_index: int, replace_entry_id: int, seat_index: int =
 			_recruit_hint.text = "上场人口已满"
 		"seat_occupied":
 			_recruit_hint.text = "该格不够放此单位"
+		"bench_occupied":
+			_recruit_hint.text = "该备战格已有人"
+		"bench_full":
+			_recruit_hint.text = "备战已满"
 		_:
 			_recruit_hint.text = "无法招募（%s）" % reason
 
