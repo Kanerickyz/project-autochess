@@ -102,7 +102,7 @@ static func run_all() -> bool:
 	_check("devour_rt_pending_before_attack", _test_devour_rt_pending_before_attack())
 	_check("tier_unlock_t2_from_floor_4", _test_tier_unlock_t2_from_floor_4())
 	_check("combat_start_iron_heart", _test_combat_start_iron_heart())
-	_check("enemy_skills_do_not_trigger", _test_enemy_skills_do_not_trigger())
+	_check("enemy_skills_trigger_like_allies", _test_enemy_skills_trigger_like_allies())
 	_check("deploy_edge_hex", _test_deploy_edge_hex())
 	_check("deploy_shield_boon", _test_deploy_shield_boon())
 	_check("deploy_banner_nearby", _test_deploy_banner_nearby())
@@ -2952,8 +2952,8 @@ static func _test_combat_start_iron_heart() -> bool:
 	return true
 
 
-## 临时门控：敌方挂同一开战技能不触发；友方仍触发。
-static func _test_enemy_skills_do_not_trigger() -> bool:
+## 敌方与友方走同一开战技能：铁心开战各加最大生命。
+static func _test_enemy_skills_trigger_like_allies() -> bool:
 	var data := _load_unit("res://resources/units/realtime/iron_heart.tres")
 	if data == null or data.ability == null:
 		push_error("enemy_skills: missing iron_heart")
@@ -2965,9 +2965,9 @@ static func _test_enemy_skills_do_not_trigger() -> bool:
 	var enemy_base := enemy.unit.get_effective_max_hp()
 	var ally_base := ally.unit.get_effective_max_hp()
 	sim.begin_combat()
-	if enemy.unit.get_effective_max_hp() != enemy_base:
+	if enemy.unit.get_effective_max_hp() != enemy_base + 12:
 		push_error(
-			"enemy_skills: enemy iron_heart triggered (%d -> %d)"
+			"enemy_skills: enemy iron_heart should fire (%d -> %d, expected +12)"
 			% [enemy_base, enemy.unit.get_effective_max_hp()]
 		)
 		return false
