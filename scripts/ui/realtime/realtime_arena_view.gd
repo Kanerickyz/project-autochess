@@ -3105,11 +3105,12 @@ func _finish_recruit_team_drag(cell: Vector2i, release_local: Vector2 = Vector2.
 		var drag_entry := _find_deck_entry_on_board_or_bench(entry_id)
 		var unit := drag_entry.unit if drag_entry != null else null
 		var hit := find_bench_slot_at_local(release_pos)
-		var bench_i := (
-			bench_slots.resolve_bench_drop_anchor(hit, unit)
-			if bench_slots != null
-			else hit
-		)
+		## 空格用足迹锚；已占格 resolve 会拒绝，仍把命中的那一格交给互换，不要收成第 0 格。
+		var bench_i := hit
+		if bench_slots != null:
+			var anchor := bench_slots.resolve_bench_drop_anchor(hit, unit)
+			if anchor >= 0:
+				bench_i = anchor
 		if bench_i >= 0:
 			recruit_team_bench_drop.emit(entry_id, bench_i)
 	elif recruit_team_slots != null:

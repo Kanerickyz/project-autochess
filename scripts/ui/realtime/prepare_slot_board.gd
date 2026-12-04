@@ -243,17 +243,18 @@ static func _row_visual_y_offset(row_i: int, enemy_combat_order: bool, packed: b
 
 ## 绘制/开战落点用的格心（可含半格行距）；逻辑占座仍用 get_cell 整格。
 ## 与 DeckState 足迹规则一致：以 anchor 为左上，横向 footprint_w、纵向 footprint_h。
+## 备战行没有行列（configure_bench_row → seat_cols/rows 为 0）：按一行连续槽计宽。
+## 若先 maxi(1, 0) 再当网格，整行会被收成 1×1，只有第 0 格足迹非空。
 func get_footprint_seat_indices(anchor_slot: int, unit: UnitData) -> Array[int]:
+	if seat_cols <= 0 or seat_rows <= 0:
+		return _linear_row_footprint_indices(anchor_slot, unit)
 	var fw := 1
 	var fh := 1
 	if unit != null:
 		fw = maxi(1, unit.footprint_w)
 		fh = maxi(1, unit.footprint_h)
-	var cols := maxi(1, seat_cols)
-	var rows := maxi(1, seat_rows)
-	if cols <= 0 or rows <= 0:
-		cols = maxi(1, DEFAULT_SEAT_COLS)
-		rows = maxi(1, DEFAULT_SEAT_ROWS)
+	var cols := seat_cols
+	var rows := seat_rows
 	var anchor_col := anchor_slot % cols
 	var anchor_row := anchor_slot / cols
 	var out: Array[int] = []
@@ -267,6 +268,22 @@ func get_footprint_seat_indices(anchor_slot: int, unit: UnitData) -> Array[int]:
 			if si < 0 or si >= slot_count:
 				return []
 			out.append(si)
+	return out
+
+
+## 备战等单行槽：只向右占 footprint_w，与 DeckState.get_footprint_bench_indices 一致。
+func _linear_row_footprint_indices(anchor_slot: int, unit: UnitData) -> Array[int]:
+	if anchor_slot < 0 or anchor_slot >= slot_count:
+		return []
+	var fw := 1
+	if unit != null:
+		fw = maxi(1, unit.footprint_w)
+	var out: Array[int] = []
+	for dx in fw:
+		var si := anchor_slot + dx
+		if si < 0 or si >= slot_count:
+			return []
+		out.append(si)
 	return out
 
 
