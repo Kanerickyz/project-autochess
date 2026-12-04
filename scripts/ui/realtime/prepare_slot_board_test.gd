@@ -12,6 +12,7 @@ static func run_all() -> bool:
 	ok = _check("fills_half_field", _test_fills_half_field()) and ok
 	ok = _check("combat_row_bias_follows_cell", _test_combat_row_visual_bias()) and ok
 	ok = _check("bench_row_below_board", _test_bench_row_below_board()) and ok
+	ok = _check("bench_each_slot_accepts_drop", _test_bench_each_slot_accepts_drop()) and ok
 	ok = _check("footprint_display_center_span2", _test_footprint_display_center_span2()) and ok
 	ok = _check("bench_span2_pointer_hit", _test_bench_span2_pointer_hit()) and ok
 	if ok:
@@ -152,6 +153,30 @@ static func _test_bench_row_below_board() -> bool:
 		if cell.y != mid:
 			return false
 	return seam.find_slot_at_cell(Vector2i(2, mid)) == 2
+
+
+static func _test_bench_each_slot_accepts_drop() -> bool:
+	## 备战行无行列时，每一格的足迹都必须是它自己，拖放锚不能只剩第 0 格。
+	var bench := PrepareSlotBoard.new()
+	bench.configure_bench_row(Vector2i(5, 8), 5)
+	var unit := UnitData.new()
+	unit.footprint_w = 1
+	unit.footprint_h = 1
+	for i in bench.slot_count:
+		var indices := bench.get_footprint_seat_indices(i, unit)
+		if indices.size() != 1 or indices[0] != i:
+			return false
+		if not bench.is_bench_anchor_clear(i, unit):
+			return false
+		if bench.resolve_bench_drop_anchor(i, unit) != i:
+			return false
+	var wide := _span2_unit()
+	var span := bench.get_footprint_seat_indices(3, wide)
+	if span.size() != 2 or span[0] != 3 or span[1] != 4:
+		return false
+	if bench.resolve_bench_drop_anchor(4, wide) != 3:
+		return false
+	return bench.get_footprint_seat_indices(4, wide).is_empty()
 
 
 static func _span2_unit() -> UnitData:

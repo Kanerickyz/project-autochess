@@ -416,7 +416,10 @@ func _try_recruit_onto_bench(
 		economy.grant(cost)
 		result["reason"] = "add_failed"
 		return result
-	if (
+	## 新买的人还没有备战格：直接写目标格。不要先经布局收成第 0 格。
+	if entry.seat_index < 0 and entry.bench_slot_index < 0:
+		entry.bench_slot_index = bench_slot
+	elif (
 		entry.seat_index < 0
 		and entry.bench_slot_index != bench_slot
 		and deck.is_bench_free_for_unit(bench_slot, entry.unit, entry.entry_id)
