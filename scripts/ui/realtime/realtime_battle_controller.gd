@@ -153,6 +153,8 @@ var _map_shop_service: MapShopService
 var _map_shop_ui: MapShopBattleExtension = MapShopBattleExtension.new()
 ## 主菜单战斗沙盒：无地图/商店/招募/层金；胜负不写远征统计。
 var _combat_sandbox_mode: bool = false
+## 营地原型：仍走本控制器开战与观战，但不发层金、不进最终试炼。胜负由现有模拟判定。
+var _camp_spectator: bool = false
 ## 沙盒粘贴的敌方覆盖（非空则跳过预算抽阵）；元素为 Dictionary unit_id/seat/level。
 var _sandbox_enemy_override: Array = []
 ## 观战录音机：动与动之间冻结；下一动只放一动；上一动真倒带。
@@ -317,6 +319,11 @@ func set_combat_sandbox_mode(enabled: bool) -> void:
 
 func is_combat_sandbox_mode() -> bool:
 	return _combat_sandbox_mode
+
+
+## 营地把这一场当观战。不改模拟规则；只关掉层金和最终试炼入口。
+func set_camp_spectator_mode(enabled: bool) -> void:
+	_camp_spectator = enabled
 
 
 func setup(deck_state: DeckState, economy: RunEconomy, level: LevelData) -> void:
@@ -1301,7 +1308,7 @@ func _finish_final_trial_after_loss() -> void:
 
 
 func _should_offer_final_trial_after_boss() -> bool:
-	if _combat_sandbox_mode or _final_trial_active:
+	if _camp_spectator or _combat_sandbox_mode or _final_trial_active:
 		return false
 	if not _won or _encounter == null or not _encounter.is_boss:
 		return false
@@ -4031,6 +4038,7 @@ func _on_combat_finished(won: bool) -> void:
 		and _economy != null
 		and not _combat_sandbox_mode
 		and not _final_trial_active
+		and not _camp_spectator
 	):
 		## 层结算金取代波次金；仅胜利发放（与原 grant_wave_gold 时机对齐）。
 		_floor_gold = _economy.grant_floor_gold(_floor_index)
@@ -4055,6 +4063,11 @@ func _on_combat_finished(won: bool) -> void:
 		)
 		if _continue_button != null:
 			_continue_button.text = "再来一局"
+	elif _camp_spectator:
+		_result_detail.text = "观战结束" if won else "观战结束  我方全灭"
+		if _continue_button != null:
+			_continue_button.text = "回营地"
+		_update_result_action_buttons()
 	else:
 		_result_detail.text = (
 			"用时 %s  层金 +%d" % [_format_time(_sim.elapsed_seconds), _floor_gold]

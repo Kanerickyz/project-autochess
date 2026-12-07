@@ -9,6 +9,7 @@ const SCENES: PackedStringArray = [
 	"res://scenes/main/run_game.tscn",
 	"res://scenes/main/endless_game.tscn",
 	"res://scenes/main/combat_sandbox.tscn",
+	"res://scenes/main/camp_game.tscn",
 	"res://scenes/main/enchant_sandbox.tscn",
 	"res://scenes/ui/codex/unit_codex_screen.tscn",
 	"res://scenes/ui/match_history/match_history_screen.tscn",

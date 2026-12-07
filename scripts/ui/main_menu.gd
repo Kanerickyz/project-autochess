@@ -5,6 +5,7 @@ const ENDLESS_SCENE_PATH := "res://scenes/main/endless_game.tscn"
 const CODEX_SCENE_PATH := "res://scenes/ui/codex/unit_codex_screen.tscn"
 const COMBAT_SANDBOX_PATH := "res://scenes/main/combat_sandbox.tscn"
 const ENCHANT_SANDBOX_PATH := "res://scenes/main/enchant_sandbox.tscn"
+const CAMP_PATH := "res://scenes/main/camp_game.tscn"
 const MATCH_HISTORY_PATH := "res://scenes/ui/match_history/match_history_screen.tscn"
 
 const LOGO_TEXTURE_WIDTH := 2123.0
@@ -27,6 +28,7 @@ const BTN_BORDER_W := 2
 @onready var _codex_button: Button = %CodexButton
 @onready var _combat_sandbox_button: Button = %CombatSandboxButton
 @onready var _enchant_sandbox_button: Button = %EnchantSandboxButton
+@onready var _camp_button: Button = %CampButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _exit_button: Button = %ExitButton
 @onready var _version_label: Label = %VersionLabel
@@ -44,6 +46,7 @@ func _ready() -> void:
 	_codex_button.pressed.connect(_on_codex_pressed)
 	_combat_sandbox_button.pressed.connect(_on_combat_sandbox_pressed)
 	_enchant_sandbox_button.pressed.connect(_on_enchant_sandbox_pressed)
+	_camp_button.pressed.connect(_on_camp_pressed)
 	_settings_button.pressed.connect(_on_settings_pressed)
 	_exit_button.pressed.connect(_on_exit_pressed)
 	_settings_panel.closed.connect(_on_settings_closed)
@@ -96,6 +99,7 @@ func _all_menu_buttons() -> Array[Button]:
 		_codex_button,
 		_combat_sandbox_button,
 		_enchant_sandbox_button,
+		_camp_button,
 		_settings_button,
 		_exit_button,
 	]
@@ -109,6 +113,7 @@ func _apply_menu_button_styles() -> void:
 		_codex_button,
 		_combat_sandbox_button,
 		_enchant_sandbox_button,
+		_camp_button,
 	]:
 		_style_menu_button(button, SECONDARY_BTN_H, false)
 	_style_menu_button(_settings_button, SYSTEM_BTN_H, false, true)
@@ -228,6 +233,10 @@ func _on_combat_sandbox_pressed() -> void:
 
 func _on_enchant_sandbox_pressed() -> void:
 	_navigate_to_scene(ENCHANT_SANDBOX_PATH)
+
+
+func _on_camp_pressed() -> void:
+	_navigate_to_scene(CAMP_PATH)
 
 
 func _navigate_to_scene(scene_path: String) -> void:

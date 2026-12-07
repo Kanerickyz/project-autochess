@@ -115,6 +115,12 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "附魔试验场"
 
+[node name="CampButton" type="Button" parent="SafeMargin/MainVBox/ButtonBlock/SecondaryGrid"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "营地"
+
 [node name="SystemGroup" type="HBoxContainer" parent="SafeMargin/MainVBox/ButtonBlock"]
 layout_mode = 2
 size_flags_horizontal = 3
