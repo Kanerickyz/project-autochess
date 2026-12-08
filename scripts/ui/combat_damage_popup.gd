@@ -101,7 +101,15 @@ static func play_on_label(
 	return tween
 
 
-static func draw_text(canvas: CanvasItem, center: Vector2, text: String, t: float, font_size: int) -> void:
+static func draw_text(
+	canvas: CanvasItem,
+	center: Vector2,
+	text: String,
+	t: float,
+	font_size: int,
+	fill_color: Color = FILL,
+	outline_color: Color = OUTLINE,
+) -> void:
 	if canvas == null or text.is_empty():
 		return
 	var alpha := alpha_at(t)
@@ -113,8 +121,8 @@ static func draw_text(canvas: CanvasItem, center: Vector2, text: String, t: floa
 		-text_size.x * 0.5,
 		FONT.get_ascent(size) * 0.5 - FONT.get_descent(size) * 0.25,
 	)
-	var outline := Color(OUTLINE.r, OUTLINE.g, OUTLINE.b, OUTLINE.a * alpha)
-	var fill := Color(FILL.r, FILL.g, FILL.b, FILL.a * alpha)
+	var outline := Color(outline_color.r, outline_color.g, outline_color.b, outline_color.a * alpha)
+	var fill := Color(fill_color.r, fill_color.g, fill_color.b, fill_color.a * alpha)
 	var radius := float(OUTLINE_PX)
 	for ox in [-radius, 0.0, radius]:
 		for oy in [-radius, 0.0, radius]:

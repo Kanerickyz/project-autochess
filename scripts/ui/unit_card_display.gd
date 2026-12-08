@@ -25,7 +25,6 @@ const COLOR_SPIDER := Color(0.45, 0.25, 0.7, 1.0)
 const COLOR_PIG := Color(0.95, 0.65, 0.75, 1.0)
 const COLOR_T2 := Color(0.3, 0.65, 0.85, 1.0)
 const COLOR_LEVEL := Color(1.0, 0.92, 0.2, 1.0)
-const COLOR_ATTACK := Color(0.55, 0.58, 0.62, 1.0)
 const COLOR_OUTLINE_WHITE := Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_OUTLINE_BLACK := Color(0.05, 0.06, 0.08, 1.0)
 
@@ -44,6 +43,7 @@ const DESIGN_HEIGHT := 110.0
 const SIZE_DEFAULT := Vector2(110.0, 138.0)
 const SIZE_SHOP := Vector2(125.0, 148.0)
 const HP_HEART := preload("res://assets/sprites/paper_cutout/ui/stat_hp_heart.png")
+const ATTACK_ICON := preload("res://assets/sprites/paper_cutout/ui/stat_attack_icon.png")
 
 static var _icon_cache: Dictionary = {}
 static var _paper_opaque_cache: Dictionary = {}
@@ -61,7 +61,7 @@ static var _paper_opaque_cache: Dictionary = {}
 @onready var _body_sprite: Sprite2D = %BodySprite
 @onready var _stat_bar: Control = %StatBar
 @onready var _attack_root: Node2D = %AttackRoot
-@onready var _attack_icon: Polygon2D = %AttackIcon
+@onready var _attack_icon: Sprite2D = %AttackIcon
 @onready var _attack_label: Label = %AttackLabel
 @onready var _health_root: Node2D = %HealthRoot
 @onready var _health_icon: Sprite2D = %HealthIcon
@@ -876,15 +876,11 @@ func _apply_exp_bar() -> void:
 func _apply_icon_shapes() -> void:
 	var scale := _card_size.y / DESIGN_HEIGHT
 	if _attack_icon != null:
-		var s := 7.0 * scale
-		_attack_icon.polygon = PackedVector2Array([
-			Vector2(-s * 0.8, s * 0.2),
-			Vector2(-s * 0.2, -s * 0.9),
-			Vector2(s * 0.5, -s * 0.3),
-			Vector2(s * 0.9, s * 0.4),
-			Vector2(s * 0.1, s * 0.9),
-		])
-		_attack_icon.color = COLOR_ATTACK
+		_attack_icon.texture = ATTACK_ICON
+		_attack_icon.centered = true
+		var atk_h := maxf(1.0, ATTACK_ICON.get_height())
+		var atk_scale := (14.0 * scale) / atk_h
+		_attack_icon.scale = Vector2(atk_scale, atk_scale)
 	if _health_icon != null:
 		_health_icon.texture = HP_HEART
 		_health_icon.centered = true

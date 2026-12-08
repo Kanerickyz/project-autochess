@@ -48,6 +48,9 @@ class StatBadge:
 	func _draw() -> void:
 		if texture == null:
 			return
+		if texture == RealtimeArenaView.STAT_ATTACK_ICON_TEX:
+			_draw_attack_row()
+			return
 		draw_texture_rect(texture, Rect2(Vector2.ZERO, size), false)
 		var font := RealtimeArenaView.STAT_FONT
 		var text := str(maxi(0, value))
@@ -61,6 +64,35 @@ class StatBadge:
 			RealtimeArenaView.draw_contrast_number(self, baseline, text, font_size, value_color)
 		else:
 			draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, value_color)
+
+
+	func _draw_attack_row() -> void:
+		var icon_h := size.y
+		var text := str(maxi(0, value))
+		var font_size := maxi(8, int(icon_h * 0.62))
+		var font := CombatDamagePopup.FONT
+		var text_w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var ascent := font.get_ascent(font_size)
+		var descent := font.get_descent(font_size)
+		var baseline := Vector2(0.0, size.y * 0.5 + (ascent - descent) * 0.5)
+		RealtimeArenaView.draw_contrast_number(self, baseline, text, font_size, value_color, font)
+		if texture == null:
+			return
+		var icon_w := icon_h * texture.get_width() / maxf(1.0, texture.get_height())
+		var icon_x := text_w + RealtimeArenaView.ATTACK_ICON_GAP
+		draw_texture_rect(texture, Rect2(icon_x, 0.0, icon_w, icon_h), false)
+
+
+	func fit_attack_row() -> void:
+		if texture != RealtimeArenaView.STAT_ATTACK_ICON_TEX:
+			return
+		var icon_h := RealtimeUnitInfoCard.BADGE_HEIGHT
+		var text := str(maxi(0, value))
+		var font_size := maxi(8, int(icon_h * 0.62))
+		var text_w := CombatDamagePopup.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var icon_w := icon_h * texture.get_width() / maxf(1.0, texture.get_height())
+		custom_minimum_size = Vector2(text_w + RealtimeArenaView.ATTACK_ICON_GAP + icon_w, icon_h)
+		queue_redraw()
 
 
 var _portrait: TextureRect
@@ -134,7 +166,8 @@ func _init() -> void:
 	badges.add_theme_constant_override("separation", 4)
 	badges.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	titles.add_child(badges)
-	_attack_badge = _make_badge(RealtimeArenaView.STAT_ATTACK_TEX)
+	_attack_badge = _make_badge(RealtimeArenaView.STAT_ATTACK_ICON_TEX)
+	_attack_badge.fit_attack_row()
 	badges.add_child(_attack_badge)
 	_hp_badge = _make_badge(RealtimeArenaView.STAT_HP_TEX)
 	badges.add_child(_hp_badge)
@@ -388,7 +421,7 @@ func _apply_content(info: Dictionary) -> void:
 	if not is_item:
 		_attack_badge.value = int(info.get("attack", 0))
 		_hp_badge.value = int(info.get("hp", 0))
-		_attack_badge.queue_redraw()
+		_attack_badge.fit_attack_row()
 		_hp_badge.queue_redraw()
 	var armor := int(info.get("armor", 0))
 	var armor_tex := UiStatIcons.armor_texture()
@@ -608,7 +641,7 @@ func _format_skills_bbcode(raw: String, is_item: bool = false) -> String:
 	plain = UnitInfoText.bold_skill_trigger_bbcode(plain)
 	var escaped := UnitInfoText.escape_richtext_literal_brackets(plain)
 	var icon_h := 16.0
-	var atk_tex: Texture2D = RealtimeArenaView.STAT_ATTACK_TEX
+	var atk_tex: Texture2D = RealtimeArenaView.STAT_ATTACK_ICON_TEX
 	var hp_tex: Texture2D = RealtimeArenaView.STAT_HP_HEART_TEX
 	var atk_w := icon_h * atk_tex.get_width() / maxf(1.0, float(atk_tex.get_height()))
 	var hp_w := icon_h * hp_tex.get_width() / maxf(1.0, float(hp_tex.get_height()))

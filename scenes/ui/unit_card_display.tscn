@@ -151,9 +151,10 @@ mouse_filter = 2
 unique_name_in_owner = true
 position = Vector2(17, 9)
 
-[node name="AttackIcon" type="Polygon2D" parent="StatBar/AttackRoot"]
+[node name="AttackIcon" type="Sprite2D" parent="StatBar/AttackRoot"]
 unique_name_in_owner = true
 position = Vector2(-10, 0)
+centered = true
 
 [node name="AttackLabel" type="Label" parent="StatBar/AttackRoot"]
 unique_name_in_owner = true

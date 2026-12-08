@@ -92,10 +92,15 @@ const FEEDBACK_MAX_PER_UNIT := 3
 const FEEDBACK_FLOAT_TILES := 0.55
 const COMBAT_FEEDBACK_FONT := preload("res://resources/ui/combat_feedback_font.tres")
 const CALLOUT_SECONDS := 0.45
-## 单位下方攻/血标。血量图标是一颗心（无外框），数字画在心的右侧。
+## 单位下方攻/血标。攻击与血量都是无外框图标，数字画在图标右侧。
 const STAT_ATTACK_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_attack.png")
+const STAT_ATTACK_ICON_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_attack_icon.png")
 const STAT_HP_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_hp.png")
 const STAT_HP_HEART_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_hp_heart.png")
+## 攻击弹出、信息卡攻击数字、技能文案旁的剑：同一间距。
+const ATTACK_ICON_GAP := 4.0
+const ATTACK_POPUP_FILL := Color(1.0, 0.98, 0.90, 1.0)
+const ATTACK_POPUP_OUTLINE := Color(0.44, 0.20, 0.04, 1.0)
 const STAT_GOLD_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_gold.png")
 ## 技能产金反馈：金币纸片（显示边长 = 典型角色纸片高度的 1/4）。
 const FX_GOLD_COIN_TEX := preload("res://assets/sprites/paper_cutout/ui/fx_gold_coin.png")
@@ -871,8 +876,20 @@ func _punch_lineup_aura_badge(entry_id: int, d_atk: int, d_hp: int) -> void:
 		return
 	var tip := ""
 	if d_atk != 0 and d_hp == 0:
-		tip = "攻"
-	elif d_hp != 0 and d_atk == 0:
+		add_feedback_popup(
+			RealtimeEffectFeedback.KIND_STAT,
+			"%+d" % d_atk,
+			tile,
+			true,
+			entry_id,
+			d_atk,
+			"lineup_aura:%d" % entry_id,
+			"",
+			&"attack",
+			true,
+		)
+		return
+	if d_hp != 0 and d_atk == 0:
 		tip = "血"
 	add_feedback_popup(
 		RealtimeEffectFeedback.KIND_STAT,
@@ -1098,7 +1115,7 @@ func add_feedback_popup(
 	var key := merge_key
 	if key.is_empty():
 		key = "%d|%s" % [unit_id, String(kind)]
-	var duration := _feedback_duration_for_kind(kind, presentation_time_scale)
+	var duration := _feedback_duration_for_kind(kind, presentation_time_scale, stat_name)
 	## 短合并窗：同 merge_key 且仍存活 → 合计数字或刷新短标。
 	if unit_id >= 0:
 		for fb in _feedback:
@@ -1302,9 +1319,9 @@ func play_unit_death(rt: RtUnit) -> void:
 	_motion.play_death(rt, _rt_unit_id(rt), half)
 
 
-func _feedback_duration_for_kind(kind: StringName, scale: float) -> float:
+func _feedback_duration_for_kind(kind: StringName, scale: float, stat_name: StringName = &"") -> float:
 	var base := FEEDBACK_SECONDS
-	if kind == RealtimeEffectFeedback.KIND_DAMAGE:
+	if kind == RealtimeEffectFeedback.KIND_DAMAGE or stat_name == &"attack":
 		base = CombatAnimationConfig.DUR_DAMAGE_POPUP
 	var s := maxf(0.25, scale)
 	return clampf(base / s, minf(FEEDBACK_MIN_SECONDS, base), base)
@@ -5362,18 +5379,24 @@ func _draw_stat_badges(
 
 
 static func draw_contrast_number(
-	canvas: CanvasItem, baseline: Vector2, text: String, font_size: int, color: Color
+	canvas: CanvasItem,
+	baseline: Vector2,
+	text: String,
+	font_size: int,
+	color: Color,
+	font: Font = null,
 ) -> void:
+	var use_font := STAT_FONT if font == null else font
 	var outline := Color(0.98, 0.95, 0.88, color.a)
 	for ox in [-1.0, 0.0, 1.0]:
 		for oy in [-1.0, 0.0, 1.0]:
 			if ox == 0.0 and oy == 0.0:
 				continue
 			canvas.draw_string(
-				STAT_FONT, baseline + Vector2(ox, oy), text,
+				use_font, baseline + Vector2(ox, oy), text,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline,
 			)
-	canvas.draw_string(STAT_FONT, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	canvas.draw_string(use_font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 func _draw_stat_badge(
@@ -5394,8 +5417,9 @@ func _draw_stat_badge(
 		rect.position.y + rect.size.y * 0.5 + (ascent - descent) * 0.5,
 	)
 	var ink := Color(text_color, text_color.a * alpha)
-	if tex == STAT_HP_TEX:
-		draw_contrast_number(self, baseline, text, font_size, ink)
+	if tex == STAT_HP_TEX or tex == STAT_ATTACK_TEX:
+		var number_font := CombatDamagePopup.FONT if tex == STAT_ATTACK_TEX else STAT_FONT
+		draw_contrast_number(self, baseline, text, font_size, ink, number_font)
 	else:
 		draw_string(STAT_FONT, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 
@@ -5436,6 +5460,44 @@ func _draw_fx(px: float) -> void:
 			draw_arc(center, r_px * (1.0 + t), 0.0, TAU, 24, Color(color, 0.8 * (1.0 - t)), 2.0)
 
 
+func _is_attack_feedback(fb: Dictionary) -> bool:
+	return (
+		fb.get("kind", &"") == RealtimeEffectFeedback.KIND_STAT
+		and fb.get("stat_name", &"") == &"attack"
+		and bool(fb.get("use_stat_icon", false))
+	)
+
+
+## 攻击弹出：与伤害弹出同一字体、同一头顶锚点；剑标紧跟数字右侧。
+func _draw_attack_feedback(anchor: Vector2, text: String, t: float) -> void:
+	var alpha := CombatDamagePopup.alpha_at(t)
+	if alpha <= 0.01 or text.is_empty():
+		return
+	var font_size := CombatDamagePopup.FONT_SIZE
+	var size := maxi(8, int(round(float(font_size) * CombatDamagePopup.scale_at(t))))
+	var num_w := CombatDamagePopup.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var tex := STAT_ATTACK_ICON_TEX
+	var icon_h := float(size) * 1.15
+	var icon_w := 0.0
+	if tex != null:
+		icon_w = icon_h * tex.get_width() / maxf(1.0, tex.get_height())
+	var total := num_w + ATTACK_ICON_GAP + icon_w
+	var left := anchor.x - total * 0.5
+	CombatDamagePopup.draw_text(
+		self,
+		Vector2(left + num_w * 0.5, anchor.y),
+		text,
+		t,
+		font_size,
+		ATTACK_POPUP_FILL,
+		ATTACK_POPUP_OUTLINE,
+	)
+	if tex == null:
+		return
+	var icon_rect := Rect2(left + num_w + ATTACK_ICON_GAP, anchor.y - icon_h * 0.5, icon_w, icon_h)
+	draw_texture_rect(tex, icon_rect, false, Color(1, 1, 1, alpha))
+
+
 func _draw_feedback(px: float) -> void:
 	if _feedback.is_empty():
 		return
@@ -5464,6 +5526,10 @@ func _draw_feedback(px: float) -> void:
 					t,
 					maxi(14, CombatDamagePopup.FONT_SIZE - 6),
 				)
+			continue
+		if _is_attack_feedback(fb):
+			var attack_anchor := tile_to_local(fb["center"]) + CombatDamagePopup.anchor_offset(px, t)
+			_draw_attack_feedback(attack_anchor, main_text, t)
 			continue
 		var pop_colors := _feedback_popup_colors(kind, alpha)
 		var font_size := _feedback_popup_font_size(kind, is_player)
@@ -5563,7 +5629,7 @@ func _draw_feedback_stat_icon(
 	font_size: int,
 	colors: Dictionary,
 ) -> void:
-	var tex := STAT_ATTACK_TEX if stat_name == &"attack" else STAT_HP_HEART_TEX
+	var tex := STAT_ATTACK_ICON_TEX if stat_name == &"attack" else STAT_HP_HEART_TEX
 	if tex == null:
 		_draw_feedback_popup_string(font, center, str(amount), font_size, colors["fill"], colors["outline"])
 		return
@@ -5608,7 +5674,7 @@ func _draw_combat_team_total_row(
 ) -> void:
 	var atk := totals.x
 	var hp := totals.y
-	var tex_atk := STAT_ATTACK_TEX
+	var tex_atk := STAT_ATTACK_ICON_TEX
 	var tex_hp := STAT_HP_HEART_TEX
 	var atk_w := badge_h * tex_atk.get_size().x / maxf(1.0, tex_atk.get_size().y)
 	var hp_w := badge_h * tex_hp.get_size().x / maxf(1.0, tex_hp.get_size().y)
