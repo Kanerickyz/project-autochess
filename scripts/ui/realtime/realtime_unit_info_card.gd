@@ -57,7 +57,10 @@ class StatBadge:
 			size.x * RealtimeArenaView.STAT_NUMBER_CENTER_X - text_w * 0.5,
 			size.y * 0.5 + (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5,
 		)
-		draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, value_color)
+		if texture == RealtimeArenaView.STAT_HP_TEX:
+			RealtimeArenaView.draw_contrast_number(self, baseline, text, font_size, value_color)
+		else:
+			draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, value_color)
 
 
 var _portrait: TextureRect
@@ -606,7 +609,7 @@ func _format_skills_bbcode(raw: String, is_item: bool = false) -> String:
 	var escaped := UnitInfoText.escape_richtext_literal_brackets(plain)
 	var icon_h := 16.0
 	var atk_tex: Texture2D = RealtimeArenaView.STAT_ATTACK_TEX
-	var hp_tex: Texture2D = RealtimeArenaView.STAT_HP_TEX
+	var hp_tex: Texture2D = RealtimeArenaView.STAT_HP_HEART_TEX
 	var atk_w := icon_h * atk_tex.get_width() / maxf(1.0, float(atk_tex.get_height()))
 	var hp_w := icon_h * hp_tex.get_width() / maxf(1.0, float(hp_tex.get_height()))
 	escaped = escaped.replace(

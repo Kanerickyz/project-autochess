@@ -2,7 +2,6 @@ class_name UnitDisplay3D
 extends Node3D
 
 const DISPLAY_SCENE := preload("res://scenes/units/unit_board_display.tscn")
-const UI_FONT := preload("res://resources/ui/ui_font.tres")
 const CARD_WIDTH_RATIO := 0.98
 const CARD_HEIGHT_RATIO := 1.12
 ## 视口边距，避免头像描边/角标贴边被 SubViewport 裁切
@@ -268,39 +267,18 @@ func pop_damage_number(amount: int, duration: float = -1.0) -> Tween:
 
 func _spawn_screen_damage_popup(amount: int, duration: float) -> Tween:
 	var label := Label.new()
-	label.text = UnitCardDisplay.format_damage_popup_text(amount)
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var font_mult := CombatAnimationConfig.damage_pop_font_mult(amount)
-	var font_size := int(UnitCardDisplay.DAMAGE_POPUP_FONT_BASE * font_mult)
-	var start_scale_val := UnitCardDisplay.DAMAGE_POPUP_SCALE_START\
-		* CombatAnimationConfig.damage_pop_overshoot(amount)
-	label.add_theme_font_override("font", UI_FONT)
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_constant_override("outline_size", maxi(6, int(font_size * 0.24)))
-	label.add_theme_color_override("font_color", Color(1.0, 0.25, 0.2, 1.0))
-	label.modulate = Color.WHITE
-	var popup_w := UnitCardDisplay.DAMAGE_POPUP_WIDTH_BASE * font_mult
-	var popup_h := UnitCardDisplay.DAMAGE_POPUP_HEIGHT_BASE * font_mult
-	var anchor := get_billboard_top_global()
-	var screen_pos: Vector2 = _project_screen.call(anchor)
-	label.size = Vector2(popup_w, popup_h)
-	label.pivot_offset = label.size * 0.5
-	label.scale = Vector2(start_scale_val, start_scale_val)
-	label.position = screen_pos - label.pivot_offset
+	var anchor_world := get_billboard_top_global()
+	var screen_pos: Vector2 = _project_screen.call(anchor_world)
 	_vfx_layer.add_child(label)
-	var end_scale_val := UnitCardDisplay.DAMAGE_POPUP_SCALE_END
-	var end_pos_y := label.position.y - UnitCardDisplay.DAMAGE_POPUP_FLOAT_BASE
-	var tween: Tween = label.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(label, "position:y", end_pos_y, duration)\
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(label, "scale", Vector2(end_scale_val, end_scale_val), duration)\
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.tween_property(label, "modulate:a", 0.0, duration * 0.85)\
-		.set_delay(duration * 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.chain().tween_callback(label.queue_free)
-	return tween
+	return CombatDamagePopup.play_on_label(
+		label,
+		amount,
+		screen_pos,
+		CombatDamagePopup.FLOAT_PX,
+		duration,
+		CombatDamagePopup.FONT_SIZE,
+		true,
+	)
 
 
 func play_buff_pop(pace_scale: float = 1.0) -> Tween:

@@ -54,9 +54,6 @@ const COMBAT_RESULT_OVERLAY_FADE_IN := 0.5
 const COMBAT_RESULT_OVERLAY_HOLD_SEC := 4.5
 const COMBAT_RESULT_OVERLAY_FADE_OUT := 0.45
 const DUR_DAMAGE_POPUP := 0.65
-const DUR_DAMAGE_POP_IN := 0.12
-const DUR_DAMAGE_POP_SETTLE := 0.06
-const DUR_DAMAGE_POP_FLOAT := 0.45
 const CLASH_TRAVEL_RATIO := 0.42
 const CLASH_TRAVEL_RATIO_ATTACK := 0.52
 const CLASH_TRAVEL_RATIO_DEFEND := 0.18
@@ -96,42 +93,6 @@ const SHAKE_AMPLITUDE_SCALE := 0.1
 
 const KNOCKBACK_PX := 8.0
 const MIN_IMPACT_DURATION := 0.07
-
-const DAMAGE_POP_OVERSHOOT_LIGHT := 1.25
-const DAMAGE_POP_OVERSHOOT_MEDIUM := 1.40
-const DAMAGE_POP_OVERSHOOT_HEAVY := 1.55
-const DAMAGE_POP_FONT_MULT_LIGHT := 1.0
-const DAMAGE_POP_FONT_MULT_MEDIUM := 1.08
-const DAMAGE_POP_FONT_MULT_HEAVY := 1.18
-const DAMAGE_POP_DRIFT_PX := 6.0
-
-
-static func damage_pop_tier(amount: int) -> int:
-	if amount >= 5:
-		return 2
-	if amount >= 3:
-		return 1
-	return 0
-
-
-static func damage_pop_overshoot(amount: int) -> float:
-	match damage_pop_tier(amount):
-		2:
-			return DAMAGE_POP_OVERSHOOT_HEAVY
-		1:
-			return DAMAGE_POP_OVERSHOOT_MEDIUM
-		_:
-			return DAMAGE_POP_OVERSHOOT_LIGHT
-
-
-static func damage_pop_font_mult(amount: int) -> float:
-	match damage_pop_tier(amount):
-		2:
-			return DAMAGE_POP_FONT_MULT_HEAVY
-		1:
-			return DAMAGE_POP_FONT_MULT_MEDIUM
-		_:
-			return DAMAGE_POP_FONT_MULT_LIGHT
 
 
 static func shake_intensity(amount: int, skill_style: bool) -> float:

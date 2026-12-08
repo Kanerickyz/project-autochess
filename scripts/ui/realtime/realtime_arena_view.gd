@@ -92,9 +92,10 @@ const FEEDBACK_MAX_PER_UNIT := 3
 const FEEDBACK_FLOAT_TILES := 0.55
 const COMBAT_FEEDBACK_FONT := preload("res://resources/ui/combat_feedback_font.tres")
 const CALLOUT_SECONDS := 0.45
-## 单位下方攻/血标（左攻右血；深色/红色色块 + 白描边白字）。
+## 单位下方攻/血标。血量图标是一颗心（无外框），数字画在心的右侧。
 const STAT_ATTACK_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_attack.png")
 const STAT_HP_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_hp.png")
+const STAT_HP_HEART_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_hp_heart.png")
 const STAT_GOLD_TEX := preload("res://assets/sprites/paper_cutout/ui/stat_gold.png")
 ## 技能产金反馈：金币纸片（显示边长 = 典型角色纸片高度的 1/4）。
 const FX_GOLD_COIN_TEX := preload("res://assets/sprites/paper_cutout/ui/fx_gold_coin.png")
@@ -1097,7 +1098,7 @@ func add_feedback_popup(
 	var key := merge_key
 	if key.is_empty():
 		key = "%d|%s" % [unit_id, String(kind)]
-	var duration := _feedback_duration_for_scale(presentation_time_scale)
+	var duration := _feedback_duration_for_kind(kind, presentation_time_scale)
 	## 短合并窗：同 merge_key 且仍存活 → 合计数字或刷新短标。
 	if unit_id >= 0:
 		for fb in _feedback:
@@ -1301,9 +1302,12 @@ func play_unit_death(rt: RtUnit) -> void:
 	_motion.play_death(rt, _rt_unit_id(rt), half)
 
 
-func _feedback_duration_for_scale(scale: float) -> float:
+func _feedback_duration_for_kind(kind: StringName, scale: float) -> float:
+	var base := FEEDBACK_SECONDS
+	if kind == RealtimeEffectFeedback.KIND_DAMAGE:
+		base = CombatAnimationConfig.DUR_DAMAGE_POPUP
 	var s := maxf(0.25, scale)
-	return clampf(FEEDBACK_SECONDS / s, FEEDBACK_MIN_SECONDS, FEEDBACK_SECONDS)
+	return clampf(base / s, minf(FEEDBACK_MIN_SECONDS, base), base)
 
 
 func _format_merged_feedback_text(kind: StringName, amount: int, fallback: String, use_stat_icon: bool = false) -> String:
@@ -5357,6 +5361,21 @@ func _draw_stat_badges(
 		_draw_stat_badge(gold_rect, STAT_GOLD_TEX, gold_cost, alpha, gold_text)
 
 
+static func draw_contrast_number(
+	canvas: CanvasItem, baseline: Vector2, text: String, font_size: int, color: Color
+) -> void:
+	var outline := Color(0.98, 0.95, 0.88, color.a)
+	for ox in [-1.0, 0.0, 1.0]:
+		for oy in [-1.0, 0.0, 1.0]:
+			if ox == 0.0 and oy == 0.0:
+				continue
+			canvas.draw_string(
+				STAT_FONT, baseline + Vector2(ox, oy), text,
+				HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, outline,
+			)
+	canvas.draw_string(STAT_FONT, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
 func _draw_stat_badge(
 	rect: Rect2, tex: Texture2D, value: int, alpha: float, text_color: Color = STAT_TEXT
 ) -> void:
@@ -5374,15 +5393,11 @@ func _draw_stat_badge(
 		rect.position.x + rect.size.x * STAT_NUMBER_CENTER_X - text_w * 0.5,
 		rect.position.y + rect.size.y * 0.5 + (ascent - descent) * 0.5,
 	)
-	draw_string(
-		STAT_FONT,
-		baseline,
-		text,
-		HORIZONTAL_ALIGNMENT_LEFT,
-		-1,
-		font_size,
-		Color(text_color, text_color.a * alpha),
-	)
+	var ink := Color(text_color, text_color.a * alpha)
+	if tex == STAT_HP_TEX:
+		draw_contrast_number(self, baseline, text, font_size, ink)
+	else:
+		draw_string(STAT_FONT, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
 
 
 func _draw_projectiles(px: float) -> void:
@@ -5435,9 +5450,22 @@ func _draw_feedback(px: float) -> void:
 		var float_y := -FEEDBACK_FLOAT_TILES * px * t
 		var center := tile_to_local(fb["center"]) + Vector2(0.0, float_y - px * 0.35)
 		var kind: StringName = fb["kind"]
-		var pop_colors := _feedback_popup_colors(kind, alpha)
 		var main_text := String(fb["text"])
 		var tip := String(fb.get("tip", ""))
+		if kind == RealtimeEffectFeedback.KIND_DAMAGE:
+			var anchor := tile_to_local(fb["center"]) + CombatDamagePopup.anchor_offset(px, t)
+			if not main_text.is_empty():
+				CombatDamagePopup.draw_text(self, anchor, main_text, t, CombatDamagePopup.FONT_SIZE)
+			if not tip.is_empty():
+				CombatDamagePopup.draw_text(
+					self,
+					anchor + Vector2(0.0, float(CombatDamagePopup.FONT_SIZE) + 2.0),
+					tip,
+					t,
+					maxi(14, CombatDamagePopup.FONT_SIZE - 6),
+				)
+			continue
+		var pop_colors := _feedback_popup_colors(kind, alpha)
 		var font_size := _feedback_popup_font_size(kind, is_player)
 		if not main_text.is_empty():
 			if (
@@ -5474,8 +5502,6 @@ func _draw_feedback(px: float) -> void:
 
 func _feedback_color(kind: StringName, is_player: bool) -> Color:
 	match kind:
-		RealtimeEffectFeedback.KIND_DAMAGE:
-			return Color(1.0, 0.42, 0.32) if is_player else Color(1.0, 0.55, 0.40)
 		RealtimeEffectFeedback.KIND_HEAL:
 			return Color(0.40, 0.95, 0.55)
 		RealtimeEffectFeedback.KIND_STAT:
@@ -5494,8 +5520,7 @@ func _feedback_popup_font() -> Font:
 
 func _use_feedback_popup_style(kind: StringName) -> bool:
 	return (
-		kind == RealtimeEffectFeedback.KIND_DAMAGE
-		or kind == RealtimeEffectFeedback.KIND_HEAL
+		kind == RealtimeEffectFeedback.KIND_HEAL
 		or kind == RealtimeEffectFeedback.KIND_STAT
 	)
 
@@ -5503,8 +5528,6 @@ func _use_feedback_popup_style(kind: StringName) -> bool:
 func _feedback_popup_font_size(kind: StringName, is_player: bool) -> int:
 	var base := 24 if is_player else 19
 	match kind:
-		RealtimeEffectFeedback.KIND_DAMAGE:
-			return base + 4
 		RealtimeEffectFeedback.KIND_HEAL:
 			return base + 2
 		RealtimeEffectFeedback.KIND_STAT:
@@ -5515,11 +5538,6 @@ func _feedback_popup_font_size(kind: StringName, is_player: bool) -> int:
 
 func _feedback_popup_colors(kind: StringName, alpha: float) -> Dictionary:
 	match kind:
-		RealtimeEffectFeedback.KIND_DAMAGE:
-			return {
-				"fill": Color(1.0, 1.0, 1.0, alpha),
-				"outline": Color(0.50, 0.07, 0.06, alpha),
-			}
 		RealtimeEffectFeedback.KIND_HEAL:
 			return {
 				"fill": Color(0.94, 1.0, 0.94, alpha),
@@ -5545,7 +5563,7 @@ func _draw_feedback_stat_icon(
 	font_size: int,
 	colors: Dictionary,
 ) -> void:
-	var tex := STAT_ATTACK_TEX if stat_name == &"attack" else STAT_HP_TEX
+	var tex := STAT_ATTACK_TEX if stat_name == &"attack" else STAT_HP_HEART_TEX
 	if tex == null:
 		_draw_feedback_popup_string(font, center, str(amount), font_size, colors["fill"], colors["outline"])
 		return
@@ -5591,7 +5609,7 @@ func _draw_combat_team_total_row(
 	var atk := totals.x
 	var hp := totals.y
 	var tex_atk := STAT_ATTACK_TEX
-	var tex_hp := STAT_HP_TEX
+	var tex_hp := STAT_HP_HEART_TEX
 	var atk_w := badge_h * tex_atk.get_size().x / maxf(1.0, tex_atk.get_size().y)
 	var hp_w := badge_h * tex_hp.get_size().x / maxf(1.0, tex_hp.get_size().y)
 	var gap := maxf(4.0, px * 0.08)
