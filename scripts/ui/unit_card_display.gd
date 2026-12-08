@@ -26,8 +26,6 @@ const COLOR_PIG := Color(0.95, 0.65, 0.75, 1.0)
 const COLOR_T2 := Color(0.3, 0.65, 0.85, 1.0)
 const COLOR_LEVEL := Color(1.0, 0.92, 0.2, 1.0)
 const COLOR_ATTACK := Color(0.55, 0.58, 0.62, 1.0)
-const COLOR_DAMAGE_POPUP := Color(1.0, 0.25, 0.2, 1.0)
-const COLOR_HEALTH := Color(0.92, 0.18, 0.22, 1.0)
 const COLOR_OUTLINE_WHITE := Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_OUTLINE_BLACK := Color(0.05, 0.06, 0.08, 1.0)
 
@@ -45,13 +43,7 @@ const UNIT_ICON_BASE := "res://assets/sprites/units"
 const DESIGN_HEIGHT := 110.0
 const SIZE_DEFAULT := Vector2(110.0, 138.0)
 const SIZE_SHOP := Vector2(125.0, 148.0)
-const DAMAGE_POPUP_FONT_BASE := 44.0
-const DAMAGE_POPUP_FONT_MIN := 28
-const DAMAGE_POPUP_WIDTH_BASE := 112.0
-const DAMAGE_POPUP_HEIGHT_BASE := 58.0
-const DAMAGE_POPUP_FLOAT_BASE := 44.0
-const DAMAGE_POPUP_SCALE_START := 1.45
-const DAMAGE_POPUP_SCALE_END := 0.72
+const HP_HEART := preload("res://assets/sprites/paper_cutout/ui/stat_hp_heart.png")
 
 static var _icon_cache: Dictionary = {}
 static var _paper_opaque_cache: Dictionary = {}
@@ -72,7 +64,7 @@ static var _paper_opaque_cache: Dictionary = {}
 @onready var _attack_icon: Polygon2D = %AttackIcon
 @onready var _attack_label: Label = %AttackLabel
 @onready var _health_root: Node2D = %HealthRoot
-@onready var _health_icon: Polygon2D = %HealthIcon
+@onready var _health_icon: Sprite2D = %HealthIcon
 @onready var _health_label: Label = %HealthLabel
 @onready var _state_overlay: ColorRect = %StateOverlay
 @onready var _team_badge: Label = %TeamBadge
@@ -299,63 +291,27 @@ func get_body_node() -> Node2D:
 
 
 static func format_damage_popup_text(amount: int) -> String:
-	return "-%d!" % amount
+	return CombatDamagePopup.format_text(amount)
 
 
 func pop_damage_number(amount: int, duration: float = -1.0) -> Tween:
 	if _damage_popup == null:
 		return null
 	_kill_popup_tween()
-	var card_scale := _card_size.y / DESIGN_HEIGHT
 	if duration < 0.0:
 		duration = CombatAnimationConfig.DUR_DAMAGE_POPUP
-	var font_mult := CombatAnimationConfig.damage_pop_font_mult(amount)
-	var start_scale_val := DAMAGE_POPUP_SCALE_START * CombatAnimationConfig.damage_pop_overshoot(amount)
-	var font_size := maxi(DAMAGE_POPUP_FONT_MIN, int(DAMAGE_POPUP_FONT_BASE * card_scale * font_mult))
-	var popup_size := Vector2(
-		DAMAGE_POPUP_WIDTH_BASE * card_scale * font_mult,
-		DAMAGE_POPUP_HEIGHT_BASE * card_scale * font_mult,
-	)
-	_damage_popup.text = format_damage_popup_text(amount)
-	_damage_popup.add_theme_font_size_override("font_size", font_size)
-	_damage_popup.add_theme_constant_override(
-		"outline_size",
-		maxi(6, int(font_size * 0.24)),
-	)
-	_damage_popup.visible = true
-	_damage_popup.add_theme_color_override("font_color", COLOR_DAMAGE_POPUP)
-	_damage_popup.modulate = Color.WHITE
-	_damage_popup.rotation = 0.0
-	var center_x := _card_size.x * 0.5
-	var center_y := 4.0 * card_scale + popup_size.y * 0.5
-	var end_center_y := center_y - DAMAGE_POPUP_FLOAT_BASE * card_scale
-	var drift := CombatAnimationConfig.DAMAGE_POP_DRIFT_PX * card_scale
-	if amount >= 3:
-		drift *= 1.2
-	var end_center_x := center_x + (drift if amount % 2 == 0 else -drift)
-	_damage_popup.size = popup_size
-	_damage_popup.pivot_offset = popup_size * 0.5
-	_damage_popup.position = Vector2(center_x, center_y) - _damage_popup.pivot_offset
-	_damage_popup.scale = Vector2(start_scale_val, start_scale_val)
-	var end_pos := Vector2(end_center_x, end_center_y) - _damage_popup.pivot_offset
-	var end_scale_val := DAMAGE_POPUP_SCALE_END
-
-	_popup_tween = create_tween()
-	_popup_tween.set_parallel(true)
-	_popup_tween.tween_property(_damage_popup, "position", end_pos, duration)\
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_popup_tween.tween_property(_damage_popup, "scale", Vector2(end_scale_val, end_scale_val), duration)\
-		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_popup_tween.tween_property(_damage_popup, "modulate:a", 0.0, duration * 0.85)\
-		.set_delay(duration * 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	_popup_tween.set_parallel(false)
-	_popup_tween.tween_callback(func() -> void:
-		if _damage_popup != null:
-			_damage_popup.visible = false
-			_damage_popup.modulate = Color.WHITE
-			_damage_popup.add_theme_color_override("font_color", COLOR_DAMAGE_POPUP)
-			_damage_popup.scale = Vector2.ONE
-			_damage_popup.rotation = 0.0
+	var card_scale := _card_size.y / DESIGN_HEIGHT
+	var font_size := CombatDamagePopup.font_size_for(card_scale)
+	var popup_size := CombatDamagePopup.popup_size_for(font_size)
+	## 锚在卡面顶端正中，直线上浮；与战场弹出同一曲线。
+	var anchor := Vector2(_card_size.x * 0.5, popup_size.y * 0.5)
+	_popup_tween = CombatDamagePopup.play_on_label(
+		_damage_popup,
+		amount,
+		anchor,
+		CombatDamagePopup.FLOAT_PX * card_scale,
+		duration,
+		font_size,
 	)
 	return _popup_tween
 
@@ -930,16 +886,11 @@ func _apply_icon_shapes() -> void:
 		])
 		_attack_icon.color = COLOR_ATTACK
 	if _health_icon != null:
-		var hs := 6.5 * scale
-		_health_icon.polygon = PackedVector2Array([
-			Vector2(0.0, hs * 0.95),
-			Vector2(-hs * 0.95, -hs * 0.15),
-			Vector2(-hs * 0.45, -hs * 0.85),
-			Vector2(0.0, -hs * 0.45),
-			Vector2(hs * 0.45, -hs * 0.85),
-			Vector2(hs * 0.95, -hs * 0.15),
-		])
-		_health_icon.color = COLOR_HEALTH
+		_health_icon.texture = HP_HEART
+		_health_icon.centered = true
+		var tex_h := maxf(1.0, HP_HEART.get_height())
+		var icon_scale := (14.0 * scale) / tex_h
+		_health_icon.scale = Vector2(icon_scale, icon_scale)
 
 
 func _get_animation_root() -> Node2D:
