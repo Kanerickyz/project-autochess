@@ -111,21 +111,28 @@ static func _test_kill_gold_noop() -> bool:
 
 static func _test_seat_cap_banner() -> bool:
 	var deck := _make_deck(5)
+	deck.get_config().seat_rows = 4
+	deck.get_config().seat_cols = 5
 	if deck.get_max_size() != 5:
 		return false
 	if not deck.try_increase_seat_cap(1):
 		return false
 	if deck.get_max_size() != 6:
 		return false
-	## 升到 10
-	while deck.get_max_size() < 10:
+	## 4×5 网格可超过旧的 10 人硬顶，直到座位放满。
+	while deck.get_max_size() < 11:
+		if not deck.try_increase_seat_cap(1):
+			return false
+	if deck.get_max_size() != 11 or deck.is_seat_cap_maxed():
+		return false
+	while deck.get_max_size() < deck.get_seat_cap_ceiling():
 		if not deck.try_increase_seat_cap(1):
 			return false
 	if not deck.is_seat_cap_maxed():
 		return false
 	if deck.try_increase_seat_cap(1):
 		return false
-	return deck.get_max_size() == 10
+	return deck.get_max_size() == 20
 
 
 static func _test_recruit_shop_potion() -> bool:
@@ -178,25 +185,39 @@ static func _test_banner_cost_steps() -> bool:
 
 static func _test_banner_excluded_at_cap10() -> bool:
 	var deck := _make_deck(10)
-	## 强制 override 到 10
-	while not deck.is_seat_cap_maxed():
-		deck.try_increase_seat_cap(1)
+	deck.get_config().seat_rows = 4
+	deck.get_config().seat_cols = 5
+	## 10 席未放满 4×5 网格，旗帜仍应出现。
+	if deck.is_seat_cap_maxed():
+		return false
 	var cfg := RecruitShopConfig.make_code_defaults()
 	var econ := _make_economy(20)
 	var shop := RecruitShopService.new()
 	shop.configure(cfg, econ)
 	shop.open_shop(deck)
+	var saw_banner := false
 	for item in shop.get_item_offers():
 		if item != null and item.item_type == PrepareItemData.ItemType.BANNER:
+			saw_banner = true
+	if not saw_banner:
+		return false
+	while not deck.is_seat_cap_maxed():
+		if not deck.try_increase_seat_cap(1):
 			return false
-	return true
+	shop.open_shop(deck)
+	for item2 in shop.get_item_offers():
+		if item2 != null and item2.item_type == PrepareItemData.ItemType.BANNER:
+			return false
+	return deck.get_max_size() == 20
 
 
-## 同一招募阶段可多次买旗帜，直到席位满 10。
+## 同一招募阶段可多次买旗帜，可超过 10，直到座位放满。
 static func _test_banner_repeatable_until_cap() -> bool:
 	var deck := _make_deck(5)
+	deck.get_config().seat_rows = 4
+	deck.get_config().seat_cols = 5
 	var cfg := RecruitShopConfig.make_code_defaults()
-	var econ := _make_economy(40)
+	var econ := _make_economy(200)
 	var shop := RecruitShopService.new()
 	shop.configure(cfg, econ)
 	shop.open_shop(deck)
@@ -210,7 +231,7 @@ static func _test_banner_repeatable_until_cap() -> bool:
 	if banner_slot < 0:
 		return false
 	var buys := 0
-	while not deck.is_seat_cap_maxed() and buys < 10:
+	while not deck.is_seat_cap_maxed() and buys < 30:
 		var r := shop.try_buy_banner(banner_slot, deck)
 		if int(r.get("result", -1)) != RecruitShopService.BuyResult.OK:
 			return false
@@ -220,13 +241,13 @@ static func _test_banner_repeatable_until_cap() -> bool:
 			var still := shop.get_item_offer(banner_slot)
 			if still == null or still.item_type != PrepareItemData.ItemType.BANNER:
 				return false
-	if buys < 2:
+	if deck.get_max_size() <= 10:
 		return false
 	if not deck.is_seat_cap_maxed():
 		return false
 	## 满席后该槽应被清空
 	var after := shop.get_item_offer(banner_slot)
-	return after == null
+	return after == null and deck.get_max_size() == 20
 
 
 static func _test_recruit_candidate_count_default_5() -> bool:

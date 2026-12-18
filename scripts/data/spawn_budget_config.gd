@@ -76,8 +76,8 @@ enum FormationTag {
 @export_range(0.0, 1.0, 0.01) var combat_plus_one_chance: float = 0.0
 ## 精英：以该概率选 N＋2，否则＝N。
 @export_range(0.0, 1.0, 0.01) var elite_plus_two_chance: float = 0.5
-## 敌方上场人数硬顶（普通/精英掷点后裁切；0＝不额外封顶，仍受座位上限）。Boss 不走人数规则。
-@export_range(0, 20, 1) var enemy_roster_cap: int = 10
+## 敌方人数额外封顶（普通/精英掷点后裁切；0＝不封顶）。默认 0：不再卡在 10。Boss 不走人数规则。
+@export_range(0, 99, 1) var enemy_roster_cap: int = 0
 
 @export_group("Panel Match")
 ## 名单锁死后按队均展示攻/血缩放本场敌方面板（主加压）；Boss 节点跳过。
@@ -151,7 +151,7 @@ static func combat_enemy_count_bounds(floor_index: int) -> Vector2i:
 	return Vector2i(floor_f, floor_f + 1)
 
 
-## 按节点类型掷敌方目标人数（不含座位硬顶裁切；含 enemy_roster_cap）。
+## 按节点类型掷敌方目标人数（不含座位裁切；enemy_roster_cap>0 时才额外封顶）。
 ## Boss 返回 -1（调用方应跳过人数规则）。
 ## 普通：层绑定 [F, F＋1]；精英：＝N 或 N＋2（第一关精英强制 ≤N）；空队时 N 按 1 保底。
 func roll_enemy_count(

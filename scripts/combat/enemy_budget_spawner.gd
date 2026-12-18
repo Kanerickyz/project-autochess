@@ -4,9 +4,6 @@ extends RefCounted
 ## 拒采样贴带宽 → 放宽一档 → 最近解爬山 → 贪心保底。禁止静默纯随机。
 ## Boss 不吃真队目标：只出固定位，不预算填杂兵。
 
-const MAX_SEATS_HARD := 10
-
-
 ## 返回书写顺序（前排→后排，同行中心向外）的字典数组：
 ## { "unit_data": UnitData, "seat_index": int, "power_u": float }
 ## team_entries：进点瞬间 DeckState 成员快照（DeckEntry）；Boss 忽略强度。
@@ -34,7 +31,6 @@ static func roll(
 		return []
 	var cfg := config if config != null else SpawnBudgetConfig.make_code_defaults()
 	var seat_count := maxi(1, seat_rows) * maxi(1, seat_cols)
-	seat_count = mini(seat_count, MAX_SEATS_HARD)
 	var cols := maxi(1, seat_cols)
 
 	var pool := _resolve_pool(
@@ -57,17 +53,6 @@ static func roll(
 		)
 	var target_e := cfg.get_target_pressure(floor_index, node_type, team_s)
 	var fixed_units := _collect_fixed_units(wave)
-	## 人数不超过敌座：固定单位优先裁切。
-	if fixed_units.size() > seat_count:
-		push_warning(
-			"EnemyBudgetSpawner: %d fixed enemies > %d seats; truncating"
-			% [fixed_units.size(), seat_count]
-		)
-		var trimmed: Array[UnitData] = []
-		for i in seat_count:
-			trimmed.append(fixed_units[i])
-		fixed_units = trimmed
-
 	var fixed_u := UnitPowerScore.team_power(
 		fixed_units,
 		cfg.skill_alpha_by_unit_id,
@@ -84,9 +69,7 @@ static func roll(
 	if node_type != MapNodeType.Type.BOSS:
 		var player_n := _player_roster_count(team_entries)
 		var target_total := cfg.roll_enemy_count(node_type, player_n, rng, floor_index)
-		## 座位硬上限仍有效。
-		target_total = clampi(target_total, 0, seat_count)
-		## 第一关精英：人数仍不得超过 N。普通关改按层掷点，不再封顶到队伍人数。
+		## 第一关精英：人数仍不得超过 N。普通关改按层掷点，不再封顶到队伍人数，也不再卡 10。
 		if first_floor and node_type == MapNodeType.Type.ELITE:
 			target_total = mini(target_total, player_n)
 			if fixed_units.size() > player_n:
@@ -104,13 +87,13 @@ static func roll(
 				remain_e = maxf(0.0, target_e - fixed_u)
 		## 远程上限：杜绝全远程阵；第一关最多 1，其后 ≤⌈0.4n⌉ 且至少留 1 近战。
 		max_ranged = resolve_max_ranged(target_total, first_floor)
-		var fill_n := clampi(target_total - fixed_units.size(), 0, remain_seats)
+		var fill_n := maxi(0, target_total - fixed_units.size())
 		var tier_caps := EnemyTierIntro.compute_effective_caps(
 			floor_index, target_total, node_type, team_entries, floor_count, forward_tier_unlock
 		)
 		var t2_base := EnemyTierIntro.count_units_tier(fixed_units, 2)
 		var t3_base := EnemyTierIntro.count_units_tier(fixed_units, 3)
-		if remain_seats > 0 and fill_n > 0 and not pool.is_empty():
+		if fill_n > 0 and not pool.is_empty():
 			## 人数硬约束优先：先定 fill_n，再在预算软约束下抽人。
 			fill = _sample_fill(
 				pool,
@@ -128,7 +111,7 @@ static func roll(
 				floor_count,
 				forward_tier_unlock,
 			)
-		elif remain_seats > 0 and fill_n > 0 and remain_e <= 0.0 and fixed_units.is_empty():
+		elif fill_n > 0 and remain_e <= 0.0 and fixed_units.is_empty():
 			## 无固定且预算异常：仍按人数硬约束贪心填满。
 			fill = _greedy_fill(
 				pool, target_e, fill_n, cfg, true, tier_caps.x, tier_caps.y, t2_base, t3_base
@@ -138,13 +121,8 @@ static func roll(
 	var all_units: Array[UnitData] = []
 	all_units.append_array(fixed_units)
 	all_units.append_array(fill)
-	if all_units.size() > seat_count:
-		var capped: Array[UnitData] = []
-		for i in seat_count:
-			capped.append(all_units[i])
-		all_units = capped
 	if node_type != MapNodeType.Type.BOSS:
-		## 第一关精英最终名单硬封顶 ≤ 队伍人数；普通关仅座位硬顶。
+		## 第一关精英最终名单硬封顶 ≤ 队伍人数；普通关不再按 10 人或座位格裁员。
 		if first_floor and node_type == MapNodeType.Type.ELITE:
 			var player_cap := _player_roster_count(team_entries)
 			if all_units.size() > player_cap:
@@ -1152,16 +1130,23 @@ static func back_center_seat_index(cols: int, seat_count: int) -> int:
 
 
 ## 落座：近战→前排、远程→后排；同行 max_hp→U→id、中心向外（53124）；溢出对向。
-## 首领（is_boss_leader）强制落在最后一排水平居中座。
+## 首领（is_boss_leader）强制落在前两排的后排水平居中座，保持 ≤10 人时的旧落点。
+## 超过前两排的人先占其余座位；座位不够时仍上场，叠在已有落点旁，不裁员。
 static func _seat_units(
 	units: Array[UnitData],
 	cols: int,
 	seat_count: int,
 	cfg: SpawnBudgetConfig,
 ) -> Array:
-	var front_cap := mini(cols, seat_count)
-	var back_cap := maxi(0, seat_count - front_cap)
-	var col_order := SeatLayout.row_column_fill_order(cols)
+	var cols_n := maxi(1, cols)
+	var full_count := maxi(0, seat_count)
+	## 前两排沿用旧落座；座位网格大于 2 行时，多出的人用后面的行，不裁掉。
+	var primary := mini(full_count, cols_n * 2)
+	if primary <= 0 or units.is_empty():
+		return []
+	var front_cap := mini(cols_n, primary)
+	var back_cap := maxi(0, primary - front_cap)
+	var col_order := SeatLayout.row_column_fill_order(cols_n)
 	var melee: Array[UnitData] = []
 	var ranged: Array[UnitData] = []
 	for u in units:
@@ -1173,8 +1158,8 @@ static func _seat_units(
 	_sort_for_seat(ranged, cfg)
 
 	var seats: Array = []
-	seats.resize(seat_count)
-	for i in seat_count:
+	seats.resize(primary)
+	for i in primary:
 		seats[i] = null
 
 	var front_q: Array[UnitData] = melee.duplicate()
@@ -1196,35 +1181,44 @@ static func _seat_units(
 		var u2: UnitData = back_q.pop_front()
 		if back_filled < back_cap:
 			var back_seat := front_cap + col_order[back_filled]
-			if back_seat < seat_count:
+			if back_seat < primary:
 				seats[back_seat] = u2
 				back_filled += 1
 			else:
 				overflow_ranged.append(u2)
 		else:
 			overflow_ranged.append(u2)
+	var leftover: Array[UnitData] = []
 	for u3 in overflow_melee:
 		if back_filled < back_cap:
 			var back_seat2 := front_cap + col_order[back_filled]
-			if back_seat2 < seat_count:
+			if back_seat2 < primary:
 				seats[back_seat2] = u3
 				back_filled += 1
+			else:
+				leftover.append(u3)
+		else:
+			leftover.append(u3)
 	for u4 in overflow_ranged:
 		if front_filled < front_cap:
 			var front_seat2 := col_order[front_filled]
 			seats[front_seat2] = u4
 			front_filled += 1
 		else:
-			## 仍满则找任意空座
-			for s in seat_count:
+			## 仍满则找任意空座；再没有就留给后面的行或叠放。
+			var placed := false
+			for s in primary:
 				if seats[s] == null:
 					seats[s] = u4
+					placed = true
 					break
+			if not placed:
+				leftover.append(u4)
 
-	_place_boss_leaders_back_center(seats, cols, seat_count)
+	_place_boss_leaders_back_center(seats, cols_n, primary)
 
 	var result: Array = []
-	for seat_i in seat_count:
+	for seat_i in primary:
 		var unit: UnitData = seats[seat_i]
 		if unit == null:
 			continue
@@ -1233,8 +1227,63 @@ static func _seat_units(
 			"seat_index": seat_i,
 			"power_u": _unit_u(unit, cfg),
 			"level": 1,
+			"stack": 0,
+		})
+	var extra_order := _extra_seat_order(cols_n, primary, full_count)
+	var extra_i := 0
+	var still: Array[UnitData] = []
+	for u5 in leftover:
+		if extra_i < extra_order.size():
+			var extra_seat: int = extra_order[extra_i]
+			extra_i += 1
+			result.append({
+				"unit_data": u5,
+				"seat_index": extra_seat,
+				"power_u": _unit_u(u5, cfg),
+				"level": 1,
+				"stack": 0,
+			})
+		else:
+			still.append(u5)
+	var rr := 0
+	var stack_at: Dictionary = {}
+	var seat_n := maxi(1, full_count)
+	for u6 in still:
+		var wrap_seat := rr % seat_n
+		rr += 1
+		var stack := int(stack_at.get(wrap_seat, 0)) + 1
+		stack_at[wrap_seat] = stack
+		result.append({
+			"unit_data": u6,
+			"seat_index": wrap_seat,
+			"power_u": _unit_u(u6, cfg),
+			"level": 1,
+			"stack": stack,
 		})
 	return result
+
+
+## 前两排之后的座位：按行、同行中心向外。
+static func _extra_seat_order(cols: int, primary: int, full_count: int) -> Array[int]:
+	var order: Array[int] = []
+	var cols_n := maxi(1, cols)
+	var col_order := SeatLayout.row_column_fill_order(cols_n)
+	var row_start := primary
+	while row_start < full_count:
+		for col in col_order:
+			var idx := row_start + col
+			if idx < full_count:
+				order.append(idx)
+		row_start += cols_n
+	return order
+
+
+## 座位不够时，叠放单位相对座位中心的偏移，避免完全重合。
+static func stack_offset(stack: int) -> Vector2:
+	if stack <= 0:
+		return Vector2.ZERO
+	var angle := float(stack) * 2.399963229728653
+	return Vector2(cos(angle), sin(angle)) * 0.32
 
 
 ## 将 is_boss_leader 与后排居中座交换（已在居中则不动）。

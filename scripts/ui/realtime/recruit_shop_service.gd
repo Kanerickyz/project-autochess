@@ -112,7 +112,7 @@ func can_afford(cost: int) -> bool:
 	return _economy.can_afford(maxi(0, cost))
 
 
-## 买旗帜：无目标，席位 +1（≤10）；成功清空该槽。
+## 买旗帜：无目标，席位 +1（直到座位网格放满）；成功后未满则槽位保留。
 func try_buy_banner(slot_index: int, deck: DeckState) -> Dictionary:
 	var failed := {"result": BuyResult.FAILED, "reason": "failed"}
 	if not _open or deck == null or _economy == null:
@@ -134,7 +134,7 @@ func try_buy_banner(slot_index: int, deck: DeckState) -> Dictionary:
 		failed["reason"] = "cap_failed"
 		return failed
 	_economy.note_banner_purchased()
-	## 未满席时可反复购买同一旗帜槽；满 10 后清空该槽。
+	## 未满席时可反复购买同一旗帜槽；座位放满后清空该槽。
 	if deck.is_seat_cap_maxed():
 		_item_offers[slot_index] = null
 	shop_changed.emit()

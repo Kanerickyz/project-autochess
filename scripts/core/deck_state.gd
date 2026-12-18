@@ -5,8 +5,7 @@ signal deck_changed
 ## 自动三合一完成：product 为合成体；consumed_seats 为被合三人的座位（可含 -1）。
 signal triple_merged(product: DeckEntry, consumed_seats: Array)
 
-## 队伍席位上限硬顶（旗帜扩容上限；上场人数硬顶 10，座位网格可为 4×5=20）。
-const SEAT_CAP_HARD_MAX := 10
+## 旗帜可把上场席位扩到座位网格放满。不再另设 10 人硬顶。
 ## 跨遭遇持久备战区格数（不算上场；旗帜不扩）。
 const BENCH_CAPACITY := 5
 
@@ -188,24 +187,31 @@ func get_max_size() -> int:
 	return _config.max_size
 
 
+## 当前座位网格能容纳的上场人数。网格是落点，不再另卡 10 人。
+func get_seat_cap_ceiling() -> int:
+	return maxi(1, get_slot_count())
+
+
 func get_seat_cap_hard_max() -> int:
-	return SEAT_CAP_HARD_MAX
+	## 兼容旧名：返回座位网格格数，不是 10。
+	return get_seat_cap_ceiling()
 
 
 func is_seat_cap_maxed() -> bool:
-	return get_max_size() >= SEAT_CAP_HARD_MAX
+	return get_max_size() >= get_seat_cap_ceiling()
 
 
-## 旗帜：席位上限 +delta，封顶 SEAT_CAP_HARD_MAX。已满则失败。
+## 旗帜：席位上限 +delta，直到座位网格放满。已满则失败。
 func try_increase_seat_cap(delta: int = 1) -> bool:
 	if delta <= 0:
 		return false
+	var ceiling := get_seat_cap_ceiling()
 	var current := get_max_size()
-	if current >= SEAT_CAP_HARD_MAX:
+	if current >= ceiling:
 		return false
 	if _seat_cap_override < 0:
 		_seat_cap_override = current
-	_seat_cap_override = mini(SEAT_CAP_HARD_MAX, _seat_cap_override + delta)
+	_seat_cap_override = mini(ceiling, _seat_cap_override + delta)
 	deck_changed.emit()
 	return true
 

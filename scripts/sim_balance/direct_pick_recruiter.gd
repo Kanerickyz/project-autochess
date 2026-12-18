@@ -1,7 +1,7 @@
 class_name DirectPickRecruiter
 extends RefCounted
 ## Sim 直选池：每次招募阶段候选 = 当前层解锁档位全部玩家角色；无视金币/旗帜/刷新。
-## F4 起每阶段先免费席位 +1（封顶 DeckState.SEAT_CAP_HARD_MAX）；每阶段最多拿 MAX_PICKS_PER_PHASE。
+## F4 起每阶段先免费席位 +1（直到座位网格放满）；每阶段最多拿 MAX_PICKS_PER_PHASE。
 ## 加人与三合一走 DeckState.add_entry（与 RecruitSession.try_recruit 同一入口）；满员替换走 DeckState.replace_entry。
 ## 每角色最高 MAX_LEVEL 星：会连锁产出 3★ 的拿人不合法（DeckState 自动合成会 3×2★→3★）。
 

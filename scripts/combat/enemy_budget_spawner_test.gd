@@ -1049,14 +1049,18 @@ static func _test_roll_enemy_count_config() -> bool:
 
 static func _test_enemy_roster_cap_hard_max() -> bool:
 	var cfg := SpawnBudgetConfig.make_code_defaults()
-	if cfg.enemy_roster_cap != 10:
+	if cfg.enemy_roster_cap != 0:
 		return false
-	## 用更低硬顶验证裁切（默认 10 时多数掷点不会触顶）。
-	cfg.enemy_roster_cap = 4
-	cfg.elite_plus_two_chance = 1.0
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	## 深层普通 [F,F+1] 会被硬顶裁到 4。
+	## 默认不封顶：第 12 层普通是 12 或 13，不再裁到 10。
+	var combat12 := cfg.roll_enemy_count(MapNodeType.Type.COMBAT, 5, rng, 12)
+	if combat12 < 12 or combat12 > 13:
+		return false
+	## 资源仍可显式设一个更低的额外封顶。
+	cfg.enemy_roster_cap = 4
+	cfg.elite_plus_two_chance = 1.0
+	## 深层普通 [F,F+1] 会被显式硬顶裁到 4。
 	var combat7 := cfg.roll_enemy_count(MapNodeType.Type.COMBAT, 5, rng, 7)
 	if combat7 != 4:
 		return false
