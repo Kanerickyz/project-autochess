@@ -1791,6 +1791,7 @@ func _spawn_combat_sim_from_lock(silent: bool) -> Array:
 			var seat_cell := _enemy_slots.get_cell(seat_i)
 			if seat_cell != Vector2i(-1, -1):
 				place = _enemy_slots.get_display_center(seat_i)
+		place += EnemyBudgetSpawner.stack_offset(int(spawn.get("stack", 0)))
 		## 必须每次新建实例：spawn["unit"] 会在首场战斗中被改血/改修饰，倒带重用会残血开局。
 		var unit := _fresh_enemy_unit_for_spawn(spawn.get("unit") as UnitInstance, place)
 		if unit == null:
@@ -1930,11 +1931,6 @@ func _roll_enemy_spawns_legacy(rng: RandomNumberGenerator) -> Array:
 			units.append(entry.unit)
 
 	var seat_count := _enemy_slots.slot_count
-	if units.size() > seat_count:
-		push_warning(
-			"RealtimeBattleController: %d enemies but only %d enemy seats; extra enemies dropped"
-			% [units.size(), seat_count]
-		)
 	var boss_seat := EnemyBudgetSpawner.back_center_seat_index(
 		_enemy_slots.seat_cols, seat_count
 	)
@@ -1943,7 +1939,8 @@ func _roll_enemy_spawns_legacy(rng: RandomNumberGenerator) -> Array:
 	)
 	var taken: Dictionary = {}
 	var result: Array = []
-	for i in mini(units.size(), seat_count):
+	var unseated: Array[UnitData] = []
+	for i in units.size():
 		var ud: UnitData = units[i]
 		var seat_i: int
 		## Boss 首领（或 Boss 遭遇唯一敌）落后排水平居中。
@@ -1971,7 +1968,8 @@ func _roll_enemy_spawns_legacy(rng: RandomNumberGenerator) -> Array:
 					break
 
 		if seat_i < 0:
-			break
+			unseated.append(ud)
+			continue
 		taken[seat_i] = true
 		var cell := _enemy_slots.get_cell(seat_i)
 		var unit := UnitInstance.from_unit_data(ud, cell, UnitInstance.Team.ENEMY)
@@ -1979,6 +1977,27 @@ func _roll_enemy_spawns_legacy(rng: RandomNumberGenerator) -> Array:
 			"unit": unit,
 			"position": _enemy_spawn_visual_position(unit, cell, _enemy_slots.get_display_center(seat_i)),
 			"seat_index": seat_i,
+			"stack": 0,
+		})
+	var stack_at: Dictionary = {}
+	var rr := 0
+	var seat_n := maxi(1, seat_count)
+	for extra in unseated:
+		var wrap_seat := rr % seat_n
+		rr += 1
+		var stack := int(stack_at.get(wrap_seat, 0)) + 1
+		stack_at[wrap_seat] = stack
+		var extra_cell := _enemy_slots.get_cell(wrap_seat)
+		var extra_unit := UnitInstance.from_unit_data(extra, extra_cell, UnitInstance.Team.ENEMY)
+		var extra_pos := _enemy_spawn_visual_position(
+			extra_unit, extra_cell, _enemy_slots.get_display_center(wrap_seat)
+		)
+		extra_pos += EnemyBudgetSpawner.stack_offset(stack)
+		result.append({
+			"unit": extra_unit,
+			"position": extra_pos,
+			"seat_index": wrap_seat,
+			"stack": stack,
 		})
 	return result
 
@@ -2020,10 +2039,14 @@ func _roll_enemy_spawns_budget(rng: RandomNumberGenerator, budget_cfg: SpawnBudg
 		## 先 2★ 身体（与规格一致）；再跟队把场均拉到队均——若跟队后再 ×3，2★ 会相对队均暴涨。
 		var star_lv := clampi(int(item.get("level", 1)), 1, 3)
 		_apply_enemy_star_level(unit, star_lv)
+		var stack := int(item.get("stack", 0))
+		var pos := _enemy_spawn_visual_position(unit, cell, _enemy_slots.get_display_center(seat_i))
+		pos += EnemyBudgetSpawner.stack_offset(stack)
 		result.append({
 			"unit": unit,
-			"position": _enemy_spawn_visual_position(unit, cell, _enemy_slots.get_display_center(seat_i)),
+			"position": pos,
 			"seat_index": seat_i,
+			"stack": stack,
 		})
 	## 星级身体 → 面板跟队 → 层向 flat（flat 在跟队后加，不被均值归一吃掉）。
 	var panel_units: Array = []

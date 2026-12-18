@@ -82,6 +82,7 @@ static func run_encounter(params: Dictionary) -> Dictionary:
 			var seat_cell := enemy_slots.get_cell(seat_i)
 			if seat_cell != Vector2i(-1, -1):
 				place = Vector2(seat_cell) + Vector2(0.5, 0.5)
+		place += EnemyBudgetSpawner.stack_offset(int(spawn.get("stack", 0)))
 		var template: UnitInstance = spawn.get("unit") as UnitInstance
 		var enemy := _fresh_enemy_from_template(template, place)
 		if enemy == null:
@@ -180,10 +181,14 @@ static func _roll_budget_spawns(
 		var unit := UnitInstance.from_unit_data(unit_data, cell, UnitInstance.Team.ENEMY)
 		var star_lv := clampi(int(item.get("level", 1)), 1, 3)
 		_apply_enemy_star_level(unit, star_lv)
+		var stack := int(item.get("stack", 0))
+		var pos := _enemy_spawn_position(unit, cell, board_size)
+		pos += EnemyBudgetSpawner.stack_offset(stack)
 		result.append({
 			"unit": unit,
-			"position": _enemy_spawn_position(unit, cell, board_size),
+			"position": pos,
 			"seat_index": seat_i,
+			"stack": stack,
 		})
 	var panel_units: Array = []
 	for spawn in result:
@@ -218,8 +223,9 @@ static func _roll_legacy_spawns(
 	var seat_fill := SeatLayout.iter_seats_center_out(enemy_slots.seat_rows, enemy_slots.seat_cols)
 	var taken: Dictionary = {}
 	var result: Array = []
+	var unseated: Array[UnitData] = []
 	var board_size := encounter.get_board_size(level.get_board_size())
-	for i in mini(units.size(), seat_count):
+	for i in units.size():
 		var ud: UnitData = units[i]
 		var seat_i: int
 		var want_center := (ud != null and ud.is_boss_leader) or (
@@ -240,7 +246,8 @@ static func _roll_legacy_spawns(
 						seat_i = s2
 						break
 		if seat_i < 0:
-			break
+			unseated.append(ud)
+			continue
 		taken[seat_i] = true
 		var cell := enemy_slots.get_cell(seat_i)
 		var unit := UnitInstance.from_unit_data(ud, cell, UnitInstance.Team.ENEMY)
@@ -248,6 +255,25 @@ static func _roll_legacy_spawns(
 			"unit": unit,
 			"position": _enemy_spawn_position(unit, cell, board_size),
 			"seat_index": seat_i,
+			"stack": 0,
+		})
+	var stack_at: Dictionary = {}
+	var rr := 0
+	var seat_n := maxi(1, seat_count)
+	for extra in unseated:
+		var wrap_seat := rr % seat_n
+		rr += 1
+		var stack := int(stack_at.get(wrap_seat, 0)) + 1
+		stack_at[wrap_seat] = stack
+		var extra_cell := enemy_slots.get_cell(wrap_seat)
+		var extra_unit := UnitInstance.from_unit_data(extra, extra_cell, UnitInstance.Team.ENEMY)
+		var extra_pos := _enemy_spawn_position(extra_unit, extra_cell, board_size)
+		extra_pos += EnemyBudgetSpawner.stack_offset(stack)
+		result.append({
+			"unit": extra_unit,
+			"position": extra_pos,
+			"seat_index": wrap_seat,
+			"stack": stack,
 		})
 	return result
 
